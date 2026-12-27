@@ -1,0 +1,42 @@
+# 四色派對 Hue Party
+
+打開瀏覽器就能玩的卡牌對戰：同色、同數字就能出牌，搶先出完手牌。單人對 1–5 位電腦，桌機、平板、手機都能玩。
+
+**線上試玩**：https://kkdisk.github.io/hue-party/
+
+- **三種模式**：經典（先達目標分數）、快速局（起手 5 張、每回合 12 秒）、淘汰賽（每局手牌最多的人出局）
+- **可開關的村規**：同號連出、+2/+4 疊加、質疑 +4、7-0 換手牌、插隊、抽到能出為止
+- **三種電腦難度**，只依公開資訊與自己的手牌做決定
+- 設定、戰績與成就存在瀏覽器的 localStorage，不需要帳號或伺服器
+- 色盲輔助、減少動態效果、完整鍵盤快捷鍵（遊戲內「玩法」有列表）
+
+## 開發
+
+需要 Node.js 22.12 以上。
+
+```sh
+npm ci
+npm run dev           # http://127.0.0.1:5173/
+npm test              # 規則、AI、流程測試
+npm run lint
+npm run build
+npm run test:browser  # 用本機 Chrome 試玩 dist/，截圖在 artifacts/
+```
+
+推到 `main` 後，GitHub Actions 會測試、打包並部署到 GitHub Pages。
+
+| 路徑 | 內容 |
+|---|---|
+| `src/game/` | 規則引擎、AI、設定、成就（純邏輯，不碰 DOM） |
+| `src/app/` | 流程控制、演出佇列、存檔 |
+| `src/ui/` | 畫面、卡牌 SVG、WebAudio 音效 |
+| `tests/fixtures/replays.json` | 由原本的 Python 桌面版錄下的 48 場對戰，用來逐步比對規則是否一致 |
+
+介面新增中文字後，請重跑 `scripts/subset-fonts.py`，否則新字會用系統字型顯示。
+
+## 授權與聲明
+
+- 本作為獨立製作，與任何市售卡牌遊戲的廠商或商標無關；牌面為原創設計。
+- 內嵌字型皆為 SIL OFL 1.1（全文在 `public/licenses/`）：
+  - Hue Round TC：[jf open 粉圓](https://github.com/justfont/open-huninn-font) 的子集修改版
+  - [Fredoka](https://github.com/hafontia/Fredoka-One) 的子集

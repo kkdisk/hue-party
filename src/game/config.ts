@@ -1,0 +1,89 @@
+/** 開局設定與由設定建立玩家／規則。 */
+import { type Difficulty, Player, type Rules } from './engine';
+
+export const AI_NAMES = ['機器貓', '賭神阿發', '小精靈', '阿土伯', 'Bot-9000'];
+export const TARGETS = [200, 350, 500, 750] as const;
+export const MODES = ['classic', 'quick', 'elimination'] as const;
+export const DIFFICULTIES = ['mixed', 'easy', 'normal', 'hard'] as const;
+export type Mode = (typeof MODES)[number];
+export const QUICK_TURN_MS = 12_000;
+const CYCLE: Difficulty[] = ['easy', 'normal', 'hard'];
+
+export interface GameConfig {
+  name: string;
+  aiCount: number;
+  difficulty: (typeof DIFFICULTIES)[number];
+  comboPlay: boolean;
+  stacking: boolean;
+  challengeDrawFour: boolean;
+  sevenZero: boolean;
+  jumpIn: boolean;
+  drawToMatch: boolean;
+  target: number;
+  mode: Mode;
+}
+
+export const DEFAULT_CONFIG: Readonly<GameConfig> = {
+  name: '你',
+  aiCount: 3,
+  difficulty: 'mixed',
+  comboPlay: true,
+  stacking: true,
+  challengeDrawFour: true,
+  sevenZero: false,
+  jumpIn: false,
+  drawToMatch: false,
+  target: 500,
+  mode: 'classic',
+};
+
+export function buildPlayers(cfg: GameConfig): Player[] {
+  const players = [new Player(cfg.name, true)];
+  for (let i = 0; i < cfg.aiCount; i++) {
+    players.push(new Player(AI_NAMES[i], false, cfg.difficulty === 'mixed' ? CYCLE[i % 3] : cfg.difficulty));
+  }
+  return players;
+}
+
+export function buildRules(cfg: GameConfig): Partial<Rules> {
+  const quick = cfg.mode === 'quick';
+  return {
+    comboPlay: cfg.comboPlay,
+    stacking: cfg.stacking,
+    challengeDrawFour: cfg.challengeDrawFour,
+    sevenZero: cfg.sevenZero,
+    jumpIn: cfg.jumpIn,
+    drawToMatch: cfg.drawToMatch,
+    targetScore: quick ? 150 : cfg.target,
+    handSize: quick ? 5 : 7,
+    elimination: cfg.mode === 'elimination',
+  };
+}
+
+export const turnLimitMs = (cfg: GameConfig): number => (cfg.mode === 'quick' ? QUICK_TURN_MS : 0);
+
+const oneOf = <T>(value: unknown, options: readonly T[], fallback: T): T =>
+  options.includes(value as T) ? (value as T) : fallback;
+
+/** 還原外部資料（存檔、表單），壞掉或超出範圍的欄位用預設值。 */
+export function sanitizeConfig(raw: unknown): GameConfig {
+  const src = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const cfg: GameConfig = { ...DEFAULT_CONFIG };
+  for (const key of [
+    'comboPlay',
+    'stacking',
+    'challengeDrawFour',
+    'sevenZero',
+    'jumpIn',
+    'drawToMatch',
+  ] as const) {
+    if (typeof src[key] === 'boolean') cfg[key] = src[key];
+  }
+  if (typeof src.name === 'string')
+    cfg.name = [...src.name.trim()].slice(0, 12).join('') || DEFAULT_CONFIG.name;
+  cfg.aiCount = oneOf(src.aiCount, [1, 2, 3, 4, 5], DEFAULT_CONFIG.aiCount);
+  cfg.difficulty = oneOf(src.difficulty, DIFFICULTIES, DEFAULT_CONFIG.difficulty);
+  cfg.target = oneOf<number>(src.target, TARGETS, DEFAULT_CONFIG.target);
+  cfg.mode = oneOf(src.mode, MODES, DEFAULT_CONFIG.mode);
+  return cfg;
+}

@@ -1,0 +1,84 @@
+/** 設定與戰績的 localStorage 存取。同一網域還有其他遊戲，所以 key 一律加前綴。 */
+import type { SortMode } from '../game/cards';
+import { DEFAULT_CONFIG, type GameConfig, sanitizeConfig } from '../game/config';
+import { ACHIEVEMENTS, type CareerStats, emptyStats } from '../game/stats';
+
+const SETTINGS_KEY = 'hue-party:settings:v1';
+const STATS_KEY = 'hue-party:stats:v1';
+export const ANIM_SPEEDS = [0.75, 1, 1.6, 2.5] as const;
+
+export interface Settings {
+  volume: number;
+  muted: boolean;
+  animSpeed: number;
+  colorBlind: boolean;
+  reducedMotion: boolean;
+  sortMode: SortMode;
+  lastConfig: GameConfig;
+}
+
+export type KeyValueStore = Pick<Storage, 'getItem' | 'setItem'>;
+
+/** 隱私模式等情況下 localStorage 可能無法使用，改存在記憶體。 */
+export function openStore(): KeyValueStore {
+  try {
+    const probe = 'hue-party:probe';
+    localStorage.setItem(probe, '1');
+    localStorage.removeItem(probe);
+    return localStorage;
+  } catch {
+    const memory = new Map<string, string>();
+    return { getItem: (k) => memory.get(k) ?? null, setItem: (k, v) => void memory.set(k, v) };
+  }
+}
+
+function read(store: KeyValueStore, key: string): Record<string, unknown> {
+  try {
+    const raw: unknown = JSON.parse(store.getItem(key) ?? '{}');
+    return raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function write(store: KeyValueStore, key: string, value: unknown): void {
+  try {
+    store.setItem(key, JSON.stringify(value));
+  } catch {
+    // 空間不足或被封鎖：不影響遊戲進行
+  }
+}
+
+export function loadSettings(store: KeyValueStore, prefersReducedMotion = false): Settings {
+  const raw = read(store, SETTINGS_KEY);
+  const bool = (key: string, fallback: boolean) => (typeof raw[key] === 'boolean' ? raw[key] : fallback);
+  const volume = typeof raw.volume === 'number' && Number.isFinite(raw.volume) ? raw.volume : 0.65;
+  return {
+    volume: Math.min(1, Math.max(0, volume)),
+    muted: bool('muted', false),
+    animSpeed: (ANIM_SPEEDS as readonly unknown[]).includes(raw.animSpeed) ? (raw.animSpeed as number) : 1,
+    colorBlind: bool('colorBlind', false),
+    reducedMotion: bool('reducedMotion', prefersReducedMotion),
+    sortMode: raw.sortMode === 'rank' ? 'rank' : 'color',
+    lastConfig: raw.lastConfig ? sanitizeConfig(raw.lastConfig) : { ...DEFAULT_CONFIG },
+  };
+}
+
+export const saveSettings = (store: KeyValueStore, s: Settings): void => write(store, SETTINGS_KEY, s);
+
+export function loadStats(store: KeyValueStore): CareerStats {
+  const raw = read(store, STATS_KEY);
+  const stats = emptyStats();
+  for (const key of Object.keys(stats) as (keyof CareerStats)[]) {
+    const value = raw[key];
+    if (key === 'unlocked') {
+      if (Array.isArray(value))
+        stats.unlocked = ACHIEVEMENTS.map((a) => a.id).filter((id) => value.includes(id));
+    } else if (typeof value === 'number' && Number.isFinite(value) && value >= 0) {
+      stats[key] = Math.floor(value);
+    }
+  }
+  return stats;
+}
+
+export const saveStats = (store: KeyValueStore, s: CareerStats): void => write(store, STATS_KEY, s);

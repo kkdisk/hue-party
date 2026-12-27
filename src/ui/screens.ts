@@ -1,0 +1,352 @@
+/** 主選單、開局設定與各種面板。 */
+import { ANIM_SPEEDS, type Settings } from '../app/storage';
+import { PROFILES } from '../game/ai';
+import { buildPlayers, type GameConfig, sanitizeConfig, TARGETS } from '../game/config';
+import type { GameEngine, Player } from '../game/engine';
+import { ACHIEVEMENTS, type CareerStats } from '../game/stats';
+import { HEX } from './card';
+import { button, type DialogHandle, h, openDialog, span } from './dom';
+
+declare const __APP_VERSION__: string;
+
+export interface MenuActions {
+  start: () => void;
+  resume: (() => void) | null;
+  stats: () => void;
+  settings: () => void;
+  help: () => void;
+}
+
+export function menuScreen(a: MenuActions): HTMLElement {
+  const colors = [HEX.red, HEX.yellow, HEX.green, HEX.blue];
+  const logo = h('h1', { class: 'logo', 'aria-label': '四色派對' });
+  [...'四色派對'].forEach((ch, i) => {
+    const tile = span('tile', ch);
+    tile.style.background = colors[i];
+    logo.append(tile);
+  });
+  return h(
+    'main',
+    { class: 'menu' },
+    logo,
+    h('p', { class: 'sub' }, 'HUE PARTY'),
+    a.resume && button('▶ 繼續牌局', 'green', a.resume, { class: 'big' }),
+    button(a.resume ? '🆕 開新的一場' : '▶ 開始遊戲', 'yellow', a.start, { class: 'big' }),
+    h(
+      'div',
+      { class: 'row' },
+      button('🏆 戰績', 'white', a.stats),
+      button('⚙️ 設定', 'white', a.settings),
+      button('❓ 玩法', 'white', a.help),
+    ),
+    h('footer', {}, `v${__APP_VERSION__}・獨立製作的卡牌遊戲`),
+  );
+}
+
+/** 一組單選按鈕（原生 radio，鍵盤可操作）。 */
+function choices<T extends string | number>(
+  label: string,
+  options: readonly (readonly [T, string])[],
+  value: T,
+  onChange: (v: T) => void,
+): HTMLFieldSetElement {
+  const name = `opt-${label}`;
+  return h(
+    'fieldset',
+    {},
+    h('legend', {}, label),
+    h(
+      'div',
+      { class: 'segments' },
+      ...options.map(([v, text]) =>
+        h(
+          'label',
+          {},
+          h('input', { type: 'radio', name, value: v, checked: v === value, onChange: () => onChange(v) }),
+          span('', text),
+        ),
+      ),
+    ),
+  );
+}
+
+function toggle(
+  title: string,
+  desc: string,
+  value: boolean,
+  onChange: (v: boolean) => void,
+): HTMLLabelElement {
+  const input = h('input', {
+    type: 'checkbox',
+    checked: value,
+    onChange: () => onChange(input.checked),
+  });
+  return h('label', { class: 'toggle' }, input, h('span', {}, h('b', {}, title), h('small', {}, desc)));
+}
+
+const RULES = [
+  ['comboPlay', '🔥 同號連出', '出牌後可接著出同數字／同符號的牌'],
+  ['stacking', '💣 +2 / +4 疊加', '被罰抽時可再出 +2 / +4 轉給下一家'],
+  ['challengeDrawFour', '🤨 質疑 +4', '懷疑上家手上還有同色牌時可以質疑'],
+  ['sevenZero', '🔄 7-0 換手牌', '出 7 指定一人交換、出 0 全體傳手牌'],
+  ['jumpIn', '⚡ 插隊搶出', '有完全相同的牌可以不等輪到就搶出'],
+  ['drawToMatch', '🎯 抽到能出為止', '沒牌可出時連抽，最多 5 張'],
+] as const;
+
+export function setupScreen(
+  initial: GameConfig,
+  start: (c: GameConfig) => void,
+  back: () => void,
+): HTMLElement {
+  const cfg: GameConfig = { ...initial };
+  const name = h('input', { type: 'text', id: 'name', maxlength: 12, value: cfg.name, autocomplete: 'off' });
+  const target = choices(
+    '目標分數',
+    TARGETS.map((t) => [t, String(t)] as const),
+    cfg.target,
+    (v) => {
+      cfg.target = v as GameConfig['target'];
+    },
+  );
+  const note = h('p', { class: 'note' });
+  const lineup = h('p', { class: 'note' });
+  const refresh = () => {
+    target.hidden = cfg.mode !== 'classic';
+    note.hidden = cfg.mode === 'classic';
+    note.textContent =
+      cfg.mode === 'quick'
+        ? '⚡ 起手 5 張、150 分獲勝，每回合限時 12 秒，時間到自動抽牌。'
+        : '💥 每局結束時手牌最多的人出局，撐到最後的人奪冠。';
+    lineup.textContent = `對手：${buildPlayers(cfg)
+      .slice(1)
+      .map((p) => `${p.name}（${PROFILES[p.difficulty].label}）`)
+      .join('、')}`;
+  };
+  const set =
+    <K extends keyof GameConfig>(key: K) =>
+    (v: GameConfig[K]) => {
+      cfg[key] = v;
+      refresh();
+    };
+  refresh();
+  return h(
+    'main',
+    { class: 'setup' },
+    h(
+      'form',
+      {
+        class: 'panel',
+        onSubmit: (ev) => {
+          ev.preventDefault();
+          start(sanitizeConfig({ ...cfg, name: name.value }));
+        },
+      },
+      h('h2', {}, '🎴 開局設定'),
+      h('div', { class: 'field' }, h('label', { for: 'name' }, '暱稱'), name),
+      choices<GameConfig['mode']>(
+        '遊戲模式',
+        [
+          ['classic', '🎴 經典'],
+          ['quick', '⚡ 快速局'],
+          ['elimination', '💥 淘汰賽'],
+        ],
+        cfg.mode,
+        set('mode'),
+      ),
+      note,
+      target,
+      choices(
+        '電腦人數',
+        [1, 2, 3, 4, 5].map((n) => [n, String(n)] as const),
+        cfg.aiCount,
+        set('aiCount'),
+      ),
+      choices<GameConfig['difficulty']>(
+        '電腦難度',
+        [
+          ['mixed', '混合'],
+          ['easy', '簡單'],
+          ['normal', '普通'],
+          ['hard', '困難'],
+        ],
+        cfg.difficulty,
+        set('difficulty'),
+      ),
+      lineup,
+      h(
+        'fieldset',
+        {},
+        h('legend', {}, '牌桌規則'),
+        h('div', { class: 'toggles' }, ...RULES.map(([key, t, d]) => toggle(t, d, cfg[key], set(key)))),
+      ),
+      h(
+        'div',
+        { class: 'row end' },
+        button('← 返回', 'white', back),
+        h('button', { type: 'submit', class: 'btn yellow big' }, '🚀 開始對戰！'),
+      ),
+    ),
+  );
+}
+
+/** 只有一個關閉鈕的資訊面板。 */
+function infoDialog(title: string, cls: string, ...children: (Node | string)[]): DialogHandle {
+  const close = () => dlg.close();
+  const dlg = openDialog(
+    { title, class: cls, onEscape: close },
+    ...children,
+    h('div', { class: 'row end' }, button('關閉', 'yellow', close, { autofocus: true })),
+  );
+  return dlg;
+}
+
+export function settingsDialog(s: Settings, changed: () => void): void {
+  const update = (fn: () => void) => () => {
+    fn();
+    changed();
+  };
+  const volume = h('input', {
+    type: 'range',
+    id: 'volume',
+    min: 0,
+    max: 100,
+    value: Math.round(s.volume * 100),
+    onInput: () => update(() => (s.volume = Number(volume.value) / 100))(),
+  });
+  const labels = ['慢', '正常', '快', '極快'];
+  infoDialog(
+    '⚙️ 設定',
+    'settings',
+    h('div', { class: 'field' }, h('label', { for: 'volume' }, '音量'), volume),
+    toggle('🔇 靜音', '關閉所有音效', s.muted, (v) => update(() => (s.muted = v))()),
+    choices(
+      '動畫速度',
+      ANIM_SPEEDS.map((v, i) => [v, labels[i]] as const),
+      s.animSpeed,
+      (v) => update(() => (s.animSpeed = v))(),
+    ),
+    toggle('🔷 色盲輔助', '每種顏色加上不同形狀的記號', s.colorBlind, (v) =>
+      update(() => (s.colorBlind = v))(),
+    ),
+    toggle('🍃 減少動態效果', '不播放飛牌、震動與旋轉', s.reducedMotion, (v) =>
+      update(() => (s.reducedMotion = v))(),
+    ),
+  );
+}
+
+export function helpDialog(): void {
+  const rules = [
+    '出一張和桌上同顏色、同數字或同符號的牌，最先出完手牌的人贏得這一局。',
+    '沒有牌可以出就抽一張；抽到能出的牌可以馬上出，不然就結束回合。',
+    '跳過：下一家停一回合。反轉：出牌方向反過來，兩人對戰時等同跳過。',
+    '+2：下一家抽兩張並跳過。開啟疊加時可以再出 +2 / +4 轉嫁。',
+    '萬用牌可以指定顏色；萬用 +4 讓下一家抽四張，對方可以質疑你偷出。質疑失敗要多抽兩張。',
+    '出到剩一張前要先按「最後一張！」。忘記喊又被別人抓到，罰抽兩張。',
+    '贏家拿到其他人手牌的點數：數字牌照面額、功能牌 20 分、萬用牌 50 分。先達到目標分數的人奪冠。',
+  ];
+  const keys = [
+    ['1–9', '出第 N 張發光的牌'],
+    ['Space', '抽牌／結束回合'],
+    ['Enter', '結束回合'],
+    ['U', '喊「最後一張」／抓人'],
+    ['C', '質疑 +4'],
+    ['S', '切換手牌排序'],
+    ['F', '快轉演出'],
+    ['L', '對戰紀錄'],
+    ['M', '靜音'],
+    ['Esc', '暫停'],
+  ];
+  infoDialog(
+    '❓ 玩法說明',
+    'help',
+    h('ol', {}, ...rules.map((r) => h('li', {}, r))),
+    h('h3', {}, '快捷鍵'),
+    h('dl', { class: 'keys' }, ...keys.map(([k, d]) => h('div', {}, h('dt', {}, k), h('dd', {}, d)))),
+  );
+}
+
+export function statsDialog(s: CareerStats): void {
+  const rate = s.gamesPlayed ? Math.round((s.gamesWon / s.gamesPlayed) * 100) : 0;
+  const cells: [string, string | number][] = [
+    ['比賽', `${s.gamesWon} 勝 / ${s.gamesPlayed} 場`],
+    ['勝率', `${rate}%`],
+    ['單局', `${s.roundsWon} 勝 / ${s.roundsPlayed} 局`],
+    ['單局最高分', s.highestRoundScore],
+    ['最高疊加', `+${s.maxStackSeen}`],
+    ['抓到沒喊', `${s.caughtCount} 次`],
+    ['質疑成功', `${s.successfulChallenges} 次`],
+    ['插隊', `${s.jumpIns} 次`],
+  ];
+  infoDialog(
+    '🏆 戰績與成就',
+    'stats',
+    h(
+      'dl',
+      { class: 'numbers' },
+      ...cells.map(([k, v]) => h('div', {}, h('dt', {}, k), h('dd', {}, String(v)))),
+    ),
+    h(
+      'ul',
+      { class: 'achievements' },
+      ...ACHIEVEMENTS.map((a) => {
+        const done = s.unlocked.includes(a.id);
+        return h(
+          'li',
+          { class: done ? 'done' : '' },
+          span('emoji', done ? a.icon : '🔒'),
+          h('span', {}, h('b', {}, a.title), h('small', {}, a.desc)),
+        );
+      }),
+    ),
+    h('p', { class: 'note' }, '戰績只存在這個瀏覽器裡。'),
+  );
+}
+
+export function pauseDialog(a: {
+  resume: () => void;
+  settings: () => void;
+  help: () => void;
+  menu: () => void;
+}): DialogHandle {
+  return openDialog(
+    { title: '⏸ 暫停', class: 'pause', onEscape: a.resume },
+    button('▶ 繼續', 'yellow', a.resume, { class: 'big', autofocus: true }),
+    button('⚙️ 設定', 'white', a.settings),
+    button('❓ 玩法', 'white', a.help),
+    button('🏠 回主選單', 'white', a.menu),
+  );
+}
+
+export function resultDialog(e: GameEngine, a: { next: () => void; menu: () => void }): DialogHandle {
+  const over = e.phase === 'game_over';
+  const winner = e.players[e.roundWinner!];
+  const out = e.pendingElimination === null ? null : e.players[e.pendingElimination];
+  const ranking = e.placements();
+  const champion = ranking[0];
+  const human = ranking.findIndex((p) => p.isHuman) + 1;
+  let title = winner.isHuman ? '🎉 你贏了這一局！' : `${winner.name} 贏了這一局`;
+  if (over) {
+    if (champion.isHuman) title = '🏆 恭喜奪冠！';
+    else title = out?.isHuman ? `💥 你出局了，第 ${human} 名` : `🏁 ${champion.name} 奪冠`;
+  }
+  const row = (p: Player, i: number) =>
+    h(
+      'li',
+      { class: `${p.isHuman ? 'me' : ''}${p === out || e.eliminated.includes(p) ? ' out' : ''}` },
+      span('place', String(i + 1)),
+      span('name', p.name),
+      span('gain', p === out ? '出局' : p === winner ? `+${e.lastRoundPoints}` : ''),
+      span('total', `${p.score} 分`),
+    );
+  return openDialog(
+    { title, class: 'result' },
+    h('p', { class: 'note' }, `${winner.name} 出完手牌，拿下 ${e.lastRoundPoints} 分。`),
+    h('ol', { class: 'ranking' }, ...ranking.map(row)),
+    h(
+      'div',
+      { class: 'row end' },
+      button('🏠 主選單', 'white', a.menu),
+      button(over ? '🔁 再來一場' : '下一局 →', 'yellow', a.next, { class: 'big', autofocus: true }),
+    ),
+  );
+}

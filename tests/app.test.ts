@@ -1,0 +1,206 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { GameController, type TurnClock } from '../src/app/controller';
+import type { Beat } from '../src/app/director';
+import { loadSettings, loadStats, saveSettings, saveStats } from '../src/app/storage';
+import { DEFAULT_CONFIG, type GameConfig, sanitizeConfig } from '../src/game/config';
+import { Rng } from '../src/game/rng';
+import { emptyStats } from '../src/game/stats';
+import { C, rig } from './helpers';
+
+beforeEach(() => vi.useFakeTimers());
+afterEach(() => vi.useRealTimers());
+
+function make(engine?: ReturnType<typeof rig>, limit = 0) {
+  const c = new GameController(emptyStats(), Rng.seeded(7));
+  const hints: string[] = [];
+  c.onHint = (t) => hints.push(t);
+  if (engine) {
+    c.attach(engine, limit);
+    c.sync();
+  }
+  return { c, hints };
+}
+
+/** 有事做就替玩家做，走完整套選色／選對象流程。 */
+function autoPlay(c: GameController): void {
+  const v = c.view()!;
+  if (!v.myTurn) return;
+  if (v.lastHint) c.lastCard();
+  const uid = [...v.usable][0];
+  if (uid === undefined) {
+    if (v.canPass) c.pass();
+    else c.draw();
+    return;
+  }
+  const req = c.preparePlay(uid)!;
+  c.play(req.card, req.needsColor ? 'red' : null, req.needsTarget ? 1 : null);
+}
+
+const modes: Partial<GameConfig>[] = [
+  { mode: 'classic', target: 200, aiCount: 1 },
+  { mode: 'classic', target: 200, aiCount: 3, sevenZero: true, jumpIn: true, drawToMatch: true },
+  { mode: 'quick', aiCount: 2 },
+  { mode: 'elimination', aiCount: 5, jumpIn: true, sevenZero: true },
+];
+
+test.each(modes)('完整打完一場 %o', (over) => {
+  const { c } = make();
+  let finished = false;
+  let rounds = 0;
+  c.onRoundOver = () => {
+    rounds += 1;
+    if (c.engine!.phase === 'game_over') finished = true;
+    else c.nextRound();
+  };
+  c.newGame({ ...DEFAULT_CONFIG, ...over });
+  for (let i = 0; i < 60_000 && !finished; i++) {
+    vi.advanceTimersByTime(100);
+    if (!c.director.busy) autoPlay(c);
+  }
+  expect(finished).toBe(true);
+  expect(c.stats.roundsPlayed).toBe(rounds);
+  expect(c.stats.gamesPlayed).toBe(1);
+});
+
+describe('流程', () => {
+  test('盤面在出牌落地後才更新，演出播完 AI 才行動', () => {
+    const card = C('red', '1');
+    const e = rig({ hands: [[card, C('blue', '2'), C('blue', '3')]] });
+    const { c } = make(e);
+    const log: string[] = [];
+    c.director.onBeat = (b: Beat) => log.push(b.event?.kind ?? '-');
+    c.director.onCommit = (v) => log.push(`commit:${v.hand.length}`);
+    c.play(card);
+    expect(log).toEqual(['play']);
+    vi.advanceTimersByTime(450);
+    expect(log).toEqual(['play', 'commit:2', 'turn']);
+    expect(e.current).toBe(1);
+    vi.advanceTimersByTime(3000);
+    expect(log.length).toBeGreaterThan(3);
+  });
+  test('快轉會立即演完但不遺漏盤面', () => {
+    const card = C('red', 'skip');
+    const { c } = make(rig({ hands: [[card, C('blue', '2'), C('blue', '3')]] }));
+    let commits = 0;
+    c.director.onCommit = () => commits++;
+    c.play(card);
+    c.director.fastForward();
+    expect([commits, c.director.busy]).toEqual([1, false]);
+  });
+  test('暫停時 AI 不動，恢復後繼續', () => {
+    const e = rig({ current: 1 });
+    const { c } = make(e);
+    c.pause();
+    vi.advanceTimersByTime(60_000);
+    expect(e.discard).toHaveLength(1);
+    expect(e.current).toBe(1);
+    c.resume();
+    vi.advanceTimersByTime(5000);
+    expect(e.popEvents().length + e.discard.length + Number(e.current !== 1)).toBeGreaterThan(1);
+  });
+  test('暫停時結算不會跳出，恢復後才跳', () => {
+    const last = C('red', '1');
+    const { c } = make(rig({ hands: [[last]] }));
+    const over = vi.fn();
+    c.onRoundOver = over;
+    c.play(last);
+    c.pause();
+    vi.advanceTimersByTime(20_000);
+    expect(over).not.toHaveBeenCalled();
+    c.resume();
+    vi.advanceTimersByTime(1000);
+    expect(over).toHaveBeenCalledTimes(1);
+  });
+  test('插隊選對象期間 AI 等待，取消後繼續', () => {
+    const same = C('red', '7');
+    const e = rig({
+      top: C('red', '7'),
+      current: 1,
+      hands: [[same, C('blue', '1')]],
+      rules: { jumpIn: true, sevenZero: true },
+    });
+    const { c } = make(e);
+    expect(c.preparePlay(same.uid)).toMatchObject({ needsTarget: true, needsColor: false });
+    vi.advanceTimersByTime(30_000);
+    expect(e.current).toBe(1);
+    c.cancelPlay();
+    vi.advanceTimersByTime(1500);
+    expect(e.current).not.toBe(1);
+  });
+  test('不能出的牌會說明原因', () => {
+    const bad = C('blue', '1');
+    const { c, hints } = make(rig({ hands: [[bad, C('red', '1')]] }));
+    expect(c.preparePlay(bad.uid)).toBeNull();
+    expect(hints[0]).toContain('不能接在');
+  });
+  test('「最後一張」鍵優先抓人', () => {
+    const e = rig();
+    e.lastVulnerable = 2;
+    e.players[2].hand = [C('blue', '1')];
+    const { c } = make(e);
+    c.lastCard();
+    expect(e.players[2].hand).toHaveLength(3);
+    expect(c.stats.caughtCount).toBe(1);
+  });
+});
+
+describe('快速局倒數', () => {
+  const start = () => {
+    const { c } = make();
+    const clocks: (TurnClock | null)[] = [];
+    c.onClock = (v) => clocks.push(v);
+    c.newGame({ ...DEFAULT_CONFIG, mode: 'quick', aiCount: 1 });
+    for (let i = 0; i < 400 && !clocks.at(-1)?.running; i++) vi.advanceTimersByTime(50);
+    expect(clocks.at(-1)?.running).toBe(true);
+    return { c, clocks };
+  };
+  test('時間到自動抽牌', () => {
+    const { c } = start();
+    const before = c.engine!.players[0].hand.length;
+    vi.advanceTimersByTime(12_001);
+    expect(c.engine!.players[0].hand.length).toBeGreaterThan(before);
+    expect(c.isMyTurn() && c.engine!.drawnCard !== null).toBe(false);
+  });
+  test('暫停時凍結', () => {
+    const { c, clocks } = start();
+    const before = c.engine!.players[0].hand.length;
+    vi.advanceTimersByTime(4000);
+    c.pause();
+    vi.advanceTimersByTime(60_000);
+    expect(c.engine!.players[0].hand.length).toBe(before);
+    expect(clocks.at(-1)!.running).toBe(false);
+    expect(clocks.at(-1)!.leftMs).toBeLessThan(8100);
+  });
+});
+
+describe('存檔', () => {
+  const memory = (init: Record<string, string> = {}) => {
+    const m = new Map(Object.entries(init));
+    return {
+      getItem: (k: string) => m.get(k) ?? null,
+      setItem: (k: string, v: string) => void m.set(k, v),
+      m,
+    };
+  };
+  test('設定與戰績可還原，且 key 有專屬前綴', () => {
+    const store = memory();
+    const s = loadSettings(store);
+    s.volume = 0.3;
+    s.sortMode = 'rank';
+    s.lastConfig = { ...s.lastConfig, aiCount: 5, mode: 'quick' };
+    saveSettings(store, s);
+    saveStats(store, { ...emptyStats(), gamesWon: 2, unlocked: ['first_win'] });
+    expect(loadSettings(store)).toEqual(s);
+    expect(loadStats(store)).toMatchObject({ gamesWon: 2, unlocked: ['first_win'] });
+    expect([...store.m.keys()].every((k) => k.startsWith('hue-party:'))).toBe(true);
+  });
+  test('壞掉的資料改用預設值', () => {
+    const store = memory({
+      'hue-party:settings:v1': '{oops',
+      'hue-party:stats:v1': '{"gamesWon":-1,"unlocked":["x"]}',
+    });
+    expect(loadSettings(store).volume).toBe(0.65);
+    expect(loadStats(store)).toEqual(emptyStats());
+    expect(sanitizeConfig({ aiCount: 99, target: '500', mode: 'x', name: '  ' })).toEqual(DEFAULT_CONFIG);
+  });
+});
