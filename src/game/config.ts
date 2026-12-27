@@ -1,9 +1,9 @@
 /** 開局設定與由設定建立玩家／規則。 */
 import { type Difficulty, Player, type Rules } from './engine';
 
-export const AI_NAMES = ['機器貓', '賭神阿發', '小精靈', '阿土伯', 'Bot-9000'];
+export const AI_NAMES = ['小辣椒', '咕嚕獸', '閃電兔', '阿土伯', 'Bot-9000'];
 export const TARGETS = [200, 350, 500, 750] as const;
-export const MODES = ['classic', 'quick', 'elimination'] as const;
+export const MODES = ['single', 'classic', 'quick', 'elimination'] as const;
 export const DIFFICULTIES = ['mixed', 'easy', 'normal', 'hard'] as const;
 export type Mode = (typeof MODES)[number];
 export const QUICK_TURN_MS = 12_000;
@@ -34,8 +34,24 @@ export const DEFAULT_CONFIG: Readonly<GameConfig> = {
   jumpIn: false,
   drawToMatch: false,
   target: 500,
-  mode: 'classic',
+  mode: 'single',
 };
+
+/** 第一場：對手少又簡單，只用教學教過的基本規則。 */
+export const STARTER_CONFIG: Readonly<GameConfig> = {
+  ...DEFAULT_CONFIG,
+  aiCount: 2,
+  difficulty: 'easy',
+  comboPlay: false,
+  stacking: false,
+  challengeDrawFour: false,
+};
+
+/** 除了暱稱以外都沒改過的第一場設定。 */
+export const isStarter = (cfg: GameConfig): boolean =>
+  (Object.keys(STARTER_CONFIG) as (keyof GameConfig)[]).every(
+    (key) => key === 'name' || cfg[key] === STARTER_CONFIG[key],
+  );
 
 export function buildPlayers(cfg: GameConfig): Player[] {
   const players = [new Player(cfg.name, true)];
@@ -54,7 +70,7 @@ export function buildRules(cfg: GameConfig): Partial<Rules> {
     sevenZero: cfg.sevenZero,
     jumpIn: cfg.jumpIn,
     drawToMatch: cfg.drawToMatch,
-    targetScore: quick ? 150 : cfg.target,
+    targetScore: { single: 0, quick: 150, classic: cfg.target, elimination: cfg.target }[cfg.mode],
     handSize: quick ? 5 : 7,
     elimination: cfg.mode === 'elimination',
   };

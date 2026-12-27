@@ -1,9 +1,12 @@
 /** 設定與戰績的 localStorage 存取。同一網域還有其他遊戲，所以 key 一律加前綴。 */
 import type { SortMode } from '../game/cards';
 import { DEFAULT_CONFIG, type GameConfig, sanitizeConfig } from '../game/config';
+import type { Progress } from '../game/progression';
+import { loadGame, type SavedGame } from '../game/save';
 import { ACHIEVEMENTS, type CareerStats, emptyStats } from '../game/stats';
 
 const SETTINGS_KEY = 'hue-party:settings:v1';
+const GAME_KEY = 'hue-party:game:v1';
 const STATS_KEY = 'hue-party:stats:v1';
 export const ANIM_SPEEDS = [0.75, 1, 1.6, 2.5] as const;
 
@@ -90,3 +93,16 @@ export function loadStats(store: KeyValueStore): CareerStats {
 }
 
 export const saveStats = (store: KeyValueStore, s: CareerStats): void => write(store, STATS_KEY, s);
+
+/** 進行中的牌局與這一局開始時的進度；null = 沒有牌局。 */
+export const saveMatch = (store: KeyValueStore, match: { game: SavedGame; mark: Progress } | null): void =>
+  write(store, GAME_KEY, match);
+
+export function loadMatch(store: KeyValueStore) {
+  const raw = read(store, GAME_KEY);
+  const loaded = loadGame(raw.game);
+  if (!loaded) return null;
+  const mark = raw.mark as Partial<Progress> | undefined;
+  const valid = Number.isInteger(mark?.xp) && Array.isArray(mark?.unlocked);
+  return { ...loaded, mark: valid ? (mark as Progress) : null };
+}

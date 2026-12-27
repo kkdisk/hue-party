@@ -8,7 +8,7 @@ import {
   xpForEvent,
   xpToNext,
 } from '../src/game/progression';
-import { ACHIEVEMENTS, emptyStats, recordEvent } from '../src/game/stats';
+import { ACHIEVEMENTS, emptyStats, recordCareer, recordEvent } from '../src/game/stats';
 import { C, rig } from './helpers';
 
 test('等級門檻逐級增加 50', () => {
@@ -54,4 +54,33 @@ test('結算列出進帳、升級與新外觀', () => {
   const g = gainsBetween({ xp: 90, unlocked: [] }, { xp: 260, unlocked: ['first_win'] });
   expect([g.xp, g.before.level, g.after.level]).toEqual([170, 1, 3]);
   expect(g.unlocks.map((c) => c.id)).toEqual(['midnight', 'gold', 'ocean']);
+});
+
+test('網頁版新成就：連出、局數與擊敗困難電腦', () => {
+  const four = (['red', 'blue', 'green', 'yellow'] as const).map((c) => C(c, '4'));
+  const e = rig({ hands: [[...four]], rules: { targetScore: 0 } });
+  const stats = { ...emptyStats(), roundsPlayed: 4, hardBeaten: 1 };
+  Object.assign(e.players[1], { difficulty: 'hard' });
+  Object.assign(e.players[2], { difficulty: 'hard' });
+  const got: string[][] = [];
+  for (const card of four) {
+    if (e.players[0].hand.length === 2) e.callLast(0);
+    e.play(0, card);
+    got.push(e.popEvents().flatMap((ev) => recordCareer(stats, ev, e).map((a) => a.id)));
+  }
+  expect(got[0]).toEqual([]);
+  expect(got[1]).toEqual(['first_combo']);
+  expect(got[3]).toEqual(['combo_four', 'warm_up', 'first_win', 'giant_slayer']);
+  expect(stats).toMatchObject({ bestCombo: 4, hardBeaten: 3, roundsPlayed: 5 });
+});
+
+test('一局定勝負：贏家 0 分也算獲勝，其餘依手牌點數排名', () => {
+  const last = C('red', '1');
+  const zero = () => C('blue', '0');
+  const e = rig({ current: 1, hands: [[zero(), zero()], [last], [zero()]], rules: { targetScore: 0 } });
+  e.players[1].saidLast = true;
+  e.play(1, last);
+  expect(e.phase).toBe('game_over');
+  expect(e.lastRoundPoints).toBe(0);
+  expect(e.placements()[0].name).toBe('P1');
 });

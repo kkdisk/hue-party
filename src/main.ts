@@ -1,8 +1,17 @@
 import './style.css';
 import { GameController } from './app/controller';
-import { loadSettings, loadStats, openStore, saveSettings, saveStats } from './app/storage';
-import type { GameConfig } from './game/config';
+import {
+  loadMatch,
+  loadSettings,
+  loadStats,
+  openStore,
+  saveMatch,
+  saveSettings,
+  saveStats,
+} from './app/storage';
+import { DEFAULT_CONFIG, type GameConfig, isStarter, STARTER_CONFIG } from './game/config';
 import { equipped, gainsBetween, type Progress } from './game/progression';
+import { saveGame } from './game/save';
 import { emptyStats } from './game/stats';
 import { setCardBack } from './ui/card';
 import type { DialogHandle } from './ui/dom';
@@ -99,12 +108,38 @@ function menu(): void {
   );
 }
 
+/** 一局都沒打完過。 */
+const firstMatch = () => stats.roundsPlayed === 0;
+
 function setup(): void {
-  show(setupScreen(settings.lastConfig, start, menu));
+  const { lastConfig } = settings;
+  if (firstMatch())
+    show(
+      setupScreen(
+        { ...STARTER_CONFIG, name: lastConfig.name },
+        start,
+        menu,
+        '🌱 第一場先用基本規則，配 2 個簡單的對手。想挑戰的話，下面都可以改！',
+      ),
+    );
+  else show(setupScreen(lastConfig, start, menu));
+}
+
+/** 用基本規則打完第一場：介紹接下來多了哪些玩法。 */
+function setupAfterStarter(): void {
+  show(
+    setupScreen(
+      settings.lastConfig,
+      start,
+      menu,
+      '🎉 第一場完成！接下來加入連出、+2 / +4 疊加和質疑 +4，對手也會變強。覺得太難可以先關掉。',
+    ),
+  );
 }
 
 function start(config: GameConfig): void {
-  settings.lastConfig = config;
+  // 第一場的簡化設定只用一次，之後回到標準玩法
+  settings.lastConfig = firstMatch() && isStarter(config) ? { ...DEFAULT_CONFIG, name: config.name } : config;
   persist();
   markProgress();
   career.table.reset();
@@ -164,7 +199,11 @@ function pause(): void {
   });
 }
 
-career.game.onStatsChanged = () => saveStats(store, stats);
+career.game.onStatsChanged = () => {
+  const { engine, config } = career.game;
+  saveStats(store, stats);
+  saveMatch(store, engine!.phase === 'game_over' ? null : { game: saveGame(config!, engine!), mark });
+};
 career.game.onRoundOver = () => {
   const engine = career.game.engine!;
   const over = engine.phase === 'game_over';
@@ -175,7 +214,8 @@ career.game.onRoundOver = () => {
   result = resultDialog(engine, gainsBetween(mark, stats), {
     next: () => {
       close();
-      if (over) start(settings.lastConfig);
+      if (over && isStarter(career.game.config!)) setupAfterStarter();
+      else if (over) start(settings.lastConfig);
       else {
         markProgress();
         career.game.nextRound();
@@ -217,5 +257,11 @@ document.addEventListener('visibilitychange', () => {
 if (new URLSearchParams(location.search).has('dev'))
   Object.defineProperty(window, '__game', { get: () => active.game });
 
+const saved = loadMatch(store);
+if (saved) {
+  if (saved.mark) mark = saved.mark;
+  career.table.reset();
+  career.game.restore(saved.config, saved.engine);
+}
 applyLooks();
 menu();

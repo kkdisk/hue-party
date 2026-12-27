@@ -133,6 +133,7 @@ export function setupScreen(
   initial: GameConfig,
   start: (c: GameConfig) => void,
   back: () => void,
+  tip = '',
 ): HTMLElement {
   const cfg: GameConfig = { ...initial };
   const name = h('input', { type: 'text', id: 'name', maxlength: 12, value: cfg.name, autocomplete: 'off' });
@@ -150,9 +151,11 @@ export function setupScreen(
     target.hidden = cfg.mode !== 'classic';
     note.hidden = cfg.mode === 'classic';
     note.textContent =
-      cfg.mode === 'quick'
-        ? '⚡ 起手 5 張、150 分獲勝，每回合限時 12 秒，時間到自動抽牌。'
-        : '💥 每局結束時手牌最多的人出局，撐到最後的人奪冠。';
+      cfg.mode === 'single'
+        ? '🎯 先出完手牌的人直接獲勝，幾分鐘就能玩一場。'
+        : cfg.mode === 'quick'
+          ? '⚡ 起手 5 張、150 分獲勝，每回合限時 12 秒，時間到自動抽牌。'
+          : '💥 每局結束時手牌最多的人出局，撐到最後的人奪冠。';
     lineup.textContent = `對手：${buildPlayers(cfg)
       .slice(1)
       .map((p) => `${p.name}（${PROFILES[p.difficulty].label}）`)
@@ -178,10 +181,12 @@ export function setupScreen(
         },
       },
       h('h2', {}, '🎴 開局設定'),
+      tip && h('p', { class: 'tip' }, tip),
       h('div', { class: 'field' }, h('label', { for: 'name' }, '暱稱'), name),
       choices<GameConfig['mode']>(
         '遊戲模式',
         [
+          ['single', '🎯 一局定勝負'],
           ['classic', '🎴 經典'],
           ['quick', '⚡ 快速局'],
           ['elimination', '💥 淘汰賽'],
@@ -278,7 +283,7 @@ export function helpDialog(): void {
     '+2：下一家抽兩張並跳過。開啟疊加時可以再出 +2 / +4 轉嫁。',
     '萬用牌可以指定顏色；萬用 +4 讓下一家抽四張，對方可以質疑你偷出。質疑失敗要多抽兩張。',
     '出到剩一張前要先按「最後一張！」。忘記喊又被別人抓到，罰抽兩張。',
-    '贏家拿到其他人手牌的點數：數字牌照面額、功能牌 20 分、萬用牌 50 分。先達到目標分數的人奪冠。',
+    '贏家拿到其他人手牌的點數：數字牌照面額、功能牌 20 分、萬用牌 50 分。先達到目標分數的人奪冠；「一局定勝負」則是贏一局就獲勝。',
   ];
   const keys = [
     ['1–9', '出第 N 張發光的牌'],
@@ -327,11 +332,12 @@ export function statsDialog(s: CareerStats): void {
       { class: 'achievements' },
       ...ACHIEVEMENTS.map((a) => {
         const done = s.unlocked.includes(a.id);
+        const progress = a.goal && !done ? `（${Math.min(s[a.goal[0]], a.goal[1])} / ${a.goal[1]}）` : '';
         return h(
           'li',
           { class: done ? 'done' : '' },
           span('emoji', done ? a.icon : '🔒'),
-          h('span', {}, h('b', {}, a.title), h('small', {}, a.desc)),
+          h('span', {}, h('b', {}, a.title), h('small', {}, a.desc + progress)),
         );
       }),
     ),
@@ -439,6 +445,7 @@ export function resultDialog(
   a: { next: () => void; menu: () => void },
 ): DialogHandle {
   const over = e.phase === 'game_over';
+  const single = e.rules.targetScore === 0;
   const winner = e.players[e.roundWinner!];
   const out = e.pendingElimination === null ? null : e.players[e.pendingElimination];
   const ranking = e.placements();
@@ -455,12 +462,16 @@ export function resultDialog(
       { class: `${p.isHuman ? 'me' : ''}${p === out || e.eliminated.includes(p) ? ' out' : ''}` },
       span('place', String(i + 1)),
       span('name', p.name),
-      span('gain', p === out ? '出局' : p === winner ? `+${e.lastRoundPoints}` : ''),
-      span('total', `${p.score} 分`),
+      span('gain', p === out ? '出局' : p === winner && !single ? `+${e.lastRoundPoints}` : ''),
+      span('total', !single ? `${p.score} 分` : p === winner ? '出完了！' : `剩 ${p.hand.length} 張`),
     );
   return openDialog(
     { title, class: 'result' },
-    h('p', { class: 'note' }, `${winner.name} 出完手牌，拿下 ${e.lastRoundPoints} 分。`),
+    h(
+      'p',
+      { class: 'note' },
+      single ? `${winner.name} 最先出完手牌。` : `${winner.name} 出完手牌，拿下 ${e.lastRoundPoints} 分。`,
+    ),
     h('ol', { class: 'ranking' }, ...ranking.map(row)),
     gainsPanel(gains),
     h(

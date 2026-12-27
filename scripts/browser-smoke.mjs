@@ -123,7 +123,7 @@ async function playRound(page, name) {
 const settings = (config) => ({
   'hue-party:settings:v1': JSON.stringify({ animSpeed: 2.5, lastConfig: { aiCount: 5, ...config } }),
   // 打完一局必定升級並解鎖外觀，結算面板是最高的狀態
-  'hue-party:stats:v1': JSON.stringify({ xp: 240, unlocked: [] }),
+  'hue-party:stats:v1': JSON.stringify({ xp: 240, roundsPlayed: 1, unlocked: [] }),
 });
 
 async function playthrough(name, viewport, touch, config) {
@@ -171,7 +171,7 @@ async function playthrough(name, viewport, touch, config) {
   assert.equal(await page.locator('dialog').count(), 0);
   assert.ok((await page.locator('.hand .card').count()) > 0, '下一局有發牌');
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('hue-party:stats:v1')));
-  assert.equal(saved.roundsPlayed, 1);
+  assert.equal(saved.roundsPlayed, 2);
   assert.deepEqual(errors, [], name);
   await context.close();
 }
@@ -287,6 +287,8 @@ async function tutorial(name, viewport, touch) {
   await page.screenshot({ path: `artifacts/${name}-tutorial-done.png` });
   assert.equal(await stats(), null, '教學不計戰績');
   await page.getByRole('button', { name: '開始第一場' }).click();
+  await page.getByText('第一場先用基本規則').waitFor();
+  await page.screenshot({ path: `artifacts/${name}-first-setup.png` });
   await page.getByRole('button', { name: '返回' }).click();
   assert.equal(await page.getByRole('button', { name: '先看教學' }).count(), 0, '看過教學就不再主推');
 
@@ -300,7 +302,30 @@ async function tutorial(name, viewport, touch) {
   await page.locator('.tools .icon').last().click();
   await page.getByRole('button', { name: '跳過教學' }).click();
   await page.getByRole('button', { name: '繼續牌局' }).click();
-  assert.equal(await page.locator('.seat').count(), 3);
+  assert.equal(await page.locator('.seat').count(), 2, '第一場 2 個對手');
+
+  // 關掉分頁再打開，牌局接續；打完第一場後介紹進階規則
+  const hand = () => page.locator('.hand .card').evaluateAll((els) => els.map((e) => e.dataset.uid).join());
+  await page.locator('.tools .icon').last().click();
+  await page.clock.runFor(3000);
+  const before = await hand();
+  await page.reload();
+  await page.getByRole('button', { name: '繼續牌局' }).click();
+  await page.waitForTimeout(400);
+  assert.equal(await hand(), before, '重新整理後手牌相同');
+  await checkLayout(page, `${name} 接續牌局`);
+  await playRound(page, name);
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `artifacts/${name}-first-result.png` });
+  assert.equal(
+    await page.evaluate(() => localStorage.getItem('hue-party:game:v1')),
+    'null',
+    '打完就清掉存檔',
+  );
+  await page.getByRole('button', { name: '再來一場' }).click();
+  await page.getByText('第一場完成').waitFor();
+  assert.ok(await page.getByText('同號連出').locator('xpath=ancestor::label//input').isChecked());
+  await page.screenshot({ path: `artifacts/${name}-second-setup.png` });
   assert.deepEqual(errors, [], name);
   await context.close();
 }
@@ -310,7 +335,12 @@ async function rewards(reduced) {
   const name = reduced ? '減少動態' : '特效';
   const { page, errors, context } = await open({ width: 1280, height: 720 }, false, {
     'hue-party:settings:v1': JSON.stringify({ reducedMotion: reduced, tutorialSeen: true }),
-    'hue-party:stats:v1': JSON.stringify({ xp: 90, roundsPlayed: 3, unlocked: ['stack_master'] }),
+    'hue-party:stats:v1': JSON.stringify({
+      xp: 90,
+      roundsPlayed: 3,
+      bestCombo: 2,
+      unlocked: ['stack_master', 'first_combo'],
+    }),
   });
   await page.getByRole('button', { name: '外觀' }).click();
   assert.equal(await page.locator('.looks input:disabled').count(), 7, '未解鎖的不能選');
@@ -438,7 +468,11 @@ async function rewards(reduced) {
 
 const JOBS = {
   desktop: () =>
-    playthrough('desktop', { width: 1280, height: 720 }, false, { jumpIn: true, sevenZero: true }),
+    playthrough('desktop', { width: 1280, height: 720 }, false, {
+      mode: 'classic',
+      jumpIn: true,
+      sevenZero: true,
+    }),
   wide: () => playthrough('wide', { width: 1920, height: 1080 }, false, { aiCount: 3, mode: 'quick' }),
   phone: () => playthrough('phone', { width: 375, height: 667 }, true, { sevenZero: true }),
   'phone-tall': () =>

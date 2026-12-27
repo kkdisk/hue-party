@@ -112,5 +112,5 @@ test.each(replays.map((g) => [g.seed, g] as const))('對戰 #%i 與桌面版逐�
     expect(e.totalCards()).toBe(108);
   }
   expect(e.phase).toBe('game_over');
-  expect(stats).toEqual(game.stats);
+  expect(stats).toEqual({ ...emptyStats(), ...game.stats });
 });

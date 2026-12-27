@@ -71,6 +71,7 @@ export interface Rules {
   maxDrawToMatch: number;
   handSize: number;
   lastCardPenalty: number;
+  /** 先達到這個分數獲勝；0 = 一局定勝負。 */
   targetScore: number;
   /** 淘汰賽：每局結束手牌最多的人出局，剩最後一人獲勝（不看目標分數）。 */
   elimination: boolean;
@@ -140,6 +141,8 @@ export class GameEngine {
   comboRank: Rank | null = null;
   /** 連出期間累積要推進的步數。 */
   comboSteps = 1;
+  /** 最近一次出牌是同一回合的第幾張。 */
+  comboCount = 0;
   /** 剩一張卻沒喊的玩家。 */
   lastVulnerable: number | null = null;
   /** 剛打出 +4、可被質疑的玩家。 */
@@ -359,6 +362,7 @@ export class GameEngine {
       this.comboSteps = 1;
     }
     const inCombo = this.comboRank !== null;
+    this.comboCount = inCombo ? this.comboCount + 1 : 1;
     const prevColor = this.currentColor;
     this.lastVulnerable = null;
     player.hand.splice(at, 1);
@@ -771,7 +775,9 @@ export class GameEngine {
   /** 目前名次（第一名在前）。淘汰賽：場上的人依分數，之後是越晚出局越前面。 */
   placements(): Player[] {
     const alive = this.players.filter((_, i) => i !== this.pendingElimination);
-    alive.sort((a, b) => b.score - a.score);
+    // 一局定勝負：出完牌的人第一，其餘依手牌點數由少到多
+    const left = (p: Player) => (p.hand.length ? p.handPoints() + 1 : 0);
+    alive.sort((a, b) => (this.rules.targetScore === 0 ? left(a) - left(b) : b.score - a.score));
     if (!this.rules.elimination) return alive;
     const out = [...this.eliminated].reverse();
     if (this.pendingElimination !== null) out.unshift(this.players[this.pendingElimination]);

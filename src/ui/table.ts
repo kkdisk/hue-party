@@ -164,9 +164,11 @@ export class TableScreen {
     this.el.classList.toggle('tutorial', v.tutorial !== null);
     this.title.textContent = v.tutorial
       ? `📖 教學 ${v.tutorial.step} / ${v.tutorial.total}`
-      : v.mode === 'elimination'
-        ? `💥 淘汰賽・第 ${v.roundNo} 局・剩 ${v.players.length} 人`
-        : `${v.mode === 'quick' ? '⚡ ' : ''}第 ${v.roundNo} 局・你 ${me.score} / ${v.targetScore} 分`;
+      : v.mode === 'single'
+        ? '🎯 一局定勝負'
+        : v.mode === 'elimination'
+          ? `💥 淘汰賽・第 ${v.roundNo} 局・剩 ${v.players.length} 人`
+          : `${v.mode === 'quick' ? '⚡ ' : ''}第 ${v.roundNo} 局・你 ${me.score} / ${v.targetScore} 分`;
     this.el.classList.toggle('my-turn', v.myTurn);
     this.el.classList.toggle('danger', v.pendingDraw > 0);
 

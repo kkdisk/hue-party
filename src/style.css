@@ -337,6 +337,12 @@ dialog::backdrop {
   width: min(780px, calc(100vw - 24px));
   max-height: none;
 }
+.tip {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #d6f5e4;
+}
 .field {
   display: flex;
   align-items: center;

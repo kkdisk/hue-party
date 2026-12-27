@@ -1,9 +1,16 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { GameController, type TurnClock } from '../src/app/controller';
 import type { Beat } from '../src/app/director';
-import { loadSettings, loadStats, saveSettings, saveStats } from '../src/app/storage';
-import { DEFAULT_CONFIG, type GameConfig, sanitizeConfig } from '../src/game/config';
+import { loadMatch, loadSettings, loadStats, saveMatch, saveSettings, saveStats } from '../src/app/storage';
+import {
+  DEFAULT_CONFIG,
+  type GameConfig,
+  isStarter,
+  STARTER_CONFIG,
+  sanitizeConfig,
+} from '../src/game/config';
 import { Rng } from '../src/game/rng';
+import { saveGame } from '../src/game/save';
 import { emptyStats } from '../src/game/stats';
 import { C, rig } from './helpers';
 
@@ -37,6 +44,8 @@ function autoPlay(c: GameController): void {
 }
 
 const modes: Partial<GameConfig>[] = [
+  { mode: 'single', aiCount: 3 },
+  { ...STARTER_CONFIG },
   { mode: 'classic', target: 200, aiCount: 1 },
   { mode: 'classic', target: 200, aiCount: 3, sevenZero: true, jumpIn: true, drawToMatch: true },
   { mode: 'quick', aiCount: 2 },
@@ -60,6 +69,7 @@ test.each(modes)('完整打完一場 %o', (over) => {
   expect(finished).toBe(true);
   expect(c.stats.roundsPlayed).toBe(rounds);
   expect(c.stats.gamesPlayed).toBe(1);
+  if (c.config!.mode === 'single') expect(rounds).toBe(1);
 });
 
 describe('流程', () => {
@@ -263,6 +273,66 @@ describe('存檔', () => {
     expect(loadSettings(store)).toEqual(s);
     expect(loadStats(store)).toMatchObject({ xp: 321, gamesWon: 2, unlocked: ['first_win'] });
     expect([...store.m.keys()].every((k) => k.startsWith('hue-party:'))).toBe(true);
+  });
+  test.each(modes)('每一步存檔再還原都完全相同 %o', (config) => {
+    const store = memory();
+    let { c } = make();
+    const watch = () => {
+      c.onRoundOver = () => c.engine!.phase === 'round_over' && c.nextRound();
+    };
+    watch();
+    c.newGame({ ...DEFAULT_CONFIG, ...config });
+    let restored = 0;
+    const over = () => c.engine!.phase === 'game_over';
+    for (let i = 0; i < 60_000 && !over(); i++) {
+      vi.advanceTimersByTime(100);
+      if (!c.director.busy) autoPlay(c);
+      if (i % 25 || over()) continue;
+      const game = saveGame(c.config!, c.engine!);
+      const mark = { xp: 5, unlocked: ['first_win'] };
+      saveMatch(store, { game, mark });
+      const back = loadMatch(store)!;
+      expect(back.mark).toEqual(mark);
+      expect(saveGame(back.config, back.engine)).toEqual(game);
+      // 改用還原的牌局繼續玩到完
+      const view = c.view()!;
+      c.attach(null);
+      c = make().c;
+      watch();
+      c.restore(back.config, back.engine);
+      expect({ ...c.view()!, statusText: '' }).toEqual({ ...view, statusText: '' });
+      c.resume();
+      restored += 1;
+    }
+    expect(c.engine!.phase).toBe('game_over');
+    expect(restored).toBeGreaterThan(3);
+  });
+  test('第一場設定改過任何規則就不算', () => {
+    expect(isStarter({ ...STARTER_CONFIG, name: '小明' })).toBe(true);
+    expect(isStarter({ ...STARTER_CONFIG, stacking: true })).toBe(false);
+  });
+  test('壞掉的牌局存檔會被忽略', () => {
+    const { c } = make();
+    c.newGame({ ...DEFAULT_CONFIG });
+    const good = JSON.stringify({ game: saveGame(c.config!, c.engine!), mark: null });
+    const load = (text: string) => loadMatch(memory({ 'hue-party:game:v1': text }));
+    expect(load(good)).not.toBeNull();
+    const broken = (edit: (g: ReturnType<typeof saveGame>) => void) => {
+      const data = JSON.parse(good);
+      edit(data.game);
+      return JSON.stringify(data);
+    };
+    for (const text of [
+      '{oops',
+      'null',
+      '{}',
+      broken((g) => g.drawPile.pop()),
+      broken((g) => void (g.drawPile[0] = g.drawPile[1])),
+      broken((g) => void (g.state.current = 9)),
+      broken((g) => void (g.state.phase = 'x')),
+      broken((g) => g.players.pop()),
+    ])
+      expect(load(text)).toBeNull();
   });
   test('壞掉的資料改用預設值', () => {
     const store = memory({

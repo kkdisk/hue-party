@@ -4,7 +4,7 @@ import { type Card, cardName, isWild, type PlayableColor, rankName } from '../ga
 import { buildPlayers, buildRules, type GameConfig, turnLimitMs } from '../game/config';
 import { type Difficulty, GameEngine, IllegalMove, type Phase } from '../game/engine';
 import { Rng } from '../game/rng';
-import { type CareerStats, recordEvent } from '../game/stats';
+import { type CareerStats, recordCareer } from '../game/stats';
 import { TutorialScript } from '../game/tutorial';
 import { Director } from './director';
 
@@ -105,6 +105,15 @@ export class GameController {
     this.sync();
   }
 
+  /** 接續存檔的牌局；停在暫停狀態，resume() 後才繼續。 */
+  restore(config: GameConfig, engine: GameEngine): void {
+    this.config = config;
+    this.attach(engine, turnLimitMs(config));
+    this.held = true;
+    if (this.limitMs > 0 && this.isMyTurn()) this.clockLeft = this.limitMs;
+    this.sync();
+  }
+
   /** 開始教學局：固定牌序、照劇本進行，不計戰績與經驗值。 */
   startTutorial(name: string): void {
     const script = new TutorialScript();
@@ -138,7 +147,7 @@ export class GameController {
     const e = this.engine;
     if (!e) return;
     const events = e.popEvents();
-    const unlocked = this.script ? [] : events.flatMap((ev) => recordEvent(this.stats, ev, e, HUMAN));
+    const unlocked = this.script ? [] : events.flatMap((ev) => recordCareer(this.stats, ev, e, HUMAN));
     if (events.length) {
       this.stopAi(); // 盤面變了（例如玩家搶先抓人），AI 重新思考
       if (!this.script) this.onStatsChanged();
