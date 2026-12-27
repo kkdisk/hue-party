@@ -122,6 +122,8 @@ async function playRound(page, name) {
 
 const settings = (config) => ({
   'hue-party:settings:v1': JSON.stringify({ animSpeed: 2.5, lastConfig: { aiCount: 5, ...config } }),
+  // 打完一局必定升級並解鎖外觀，結算面板是最高的狀態
+  'hue-party:stats:v1': JSON.stringify({ xp: 240, unlocked: [] }),
 });
 
 async function playthrough(name, viewport, touch, config) {
@@ -160,7 +162,10 @@ async function playthrough(name, viewport, touch, config) {
   await shot('5-result');
   const title = await page.locator('dialog.result h2').boundingBox();
   const panel = await page.locator('dialog.result').boundingBox();
+  const next = await page.locator('dialog.result .yellow').boundingBox();
+  assert.ok((await page.locator('.gains small').count()) > 0, `${name} 結算列出新外觀`);
   assert.ok(title.y >= panel.y, `${name} 結算標題看得到`);
+  assert.ok(next.y + next.height <= panel.y + panel.height, `${name} 下一局按鈕看得到`);
   await page.locator('dialog.result .yellow').click();
   await page.clock.runFor(1500);
   assert.equal(await page.locator('dialog').count(), 0);

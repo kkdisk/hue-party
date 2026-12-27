@@ -66,5 +66,6 @@ export function openDialog(opts: DialogOptions, ...children: Child[]): DialogHan
   });
   document.body.append(el);
   el.showModal();
+  el.scrollTop = 0; // 自動對焦底部按鈕時，瀏覽器會把標題捲出畫面
   return { el, close };
 }

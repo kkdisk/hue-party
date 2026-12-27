@@ -533,6 +533,14 @@ legend {
 .choice {
   width: min(460px, calc(100vw - 24px));
 }
+.result > .row.end {
+  position: sticky; /* 內容比螢幕高時，按鈕仍留在底部 */
+  z-index: 1;
+  bottom: -20px;
+  margin: 0 -20px -20px;
+  padding: 8px 20px 20px;
+  background: var(--paper);
+}
 .options {
   display: grid;
   gap: 10px;
@@ -1172,6 +1180,11 @@ legend {
   }
   .menu > .big {
     width: min(270px, 44vw);
+  }
+  .result > .row.end {
+    bottom: -12px;
+    margin: 0 -12px -12px;
+    padding: 4px 12px 12px;
   }
   .result[open] {
     gap: 8px;
