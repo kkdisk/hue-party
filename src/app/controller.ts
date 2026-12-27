@@ -5,6 +5,7 @@ import { buildPlayers, buildRules, type GameConfig, turnLimitMs } from '../game/
 import { type Difficulty, GameEngine, IllegalMove, type Phase } from '../game/engine';
 import { Rng } from '../game/rng';
 import { type CareerStats, recordEvent } from '../game/stats';
+import { TutorialScript } from '../game/tutorial';
 import { Director } from './director';
 
 export const HUMAN = 0;
@@ -49,6 +50,8 @@ export interface TableView {
   /** 有對手忘記喊，可以抓。 */
   canCatch: boolean;
   statusText: string;
+  /** 教學進度；一般對戰為 null。 */
+  tutorial: { step: number; total: number } | null;
 }
 
 export interface PlayRequest {
@@ -67,6 +70,8 @@ export class GameController {
   readonly director = new Director();
   engine: GameEngine | null = null;
   config: GameConfig | null = null;
+  /** 教學局劇本；null = 一般對戰。 */
+  private script: TutorialScript | null = null;
   onHint: (text: string) => void = () => {};
   onRoundOver: () => void = () => {};
   onClock: (clock: TurnClock | null) => void = () => {};
@@ -100,6 +105,14 @@ export class GameController {
     this.sync();
   }
 
+  /** 開始教學局：固定牌序、照劇本進行，不計戰績與經驗值。 */
+  startTutorial(name: string): void {
+    const script = new TutorialScript();
+    this.attach(script.buildEngine(name));
+    this.script = script;
+    this.sync();
+  }
+
   /** 換上一個引擎並清掉所有排程（null = 放棄這場）。 */
   attach(engine: GameEngine | null, limitMs = 0): void {
     this.stopAi();
@@ -110,6 +123,7 @@ export class GameController {
     this.held = false;
     this.choosing = false;
     this.limitMs = limitMs;
+    this.script = null;
     this.engine = engine;
   }
 
@@ -124,10 +138,10 @@ export class GameController {
     const e = this.engine;
     if (!e) return;
     const events = e.popEvents();
-    const unlocked = events.flatMap((ev) => recordEvent(this.stats, ev, e, HUMAN));
+    const unlocked = this.script ? [] : events.flatMap((ev) => recordEvent(this.stats, ev, e, HUMAN));
     if (events.length) {
       this.stopAi(); // 盤面變了（例如玩家搶先抓人），AI 重新思考
-      this.onStatsChanged();
+      if (!this.script) this.onStatsChanged();
     }
     // 以 turn 事件判斷新回合：兩人對戰出跳過時會連續輪到玩家，倒數仍要重新開始
     if (!this.isMyTurn()) this.stopClock();
@@ -220,6 +234,11 @@ export class GameController {
   private aiStep(): void {
     const e = this.engine;
     if (e?.phase !== 'playing' || e.current === HUMAN) return;
+    if (this.script) {
+      this.script.tutorMove(e);
+      this.sync();
+      return;
+    }
     const idx = e.current;
     if (ai.wantsToCatch(e, idx, this.rng)) e.catchLast(idx);
 
@@ -262,7 +281,7 @@ export class GameController {
   preparePlay(uid: number): PlayRequest | null {
     const e = this.engine;
     const card = e?.players[HUMAN].hand.find((c) => c.uid === uid);
-    if (e?.phase !== 'playing' || !card) return null;
+    if (e?.phase !== 'playing' || !card || this.refuse(this.checkPlay(card))) return null;
     if (e.current !== HUMAN) {
       if (!e.canJumpIn(HUMAN, card)) {
         this.onHint(e.rules.jumpIn ? '還沒輪到你喔！同色同號的牌才能插隊' : '還沒輪到你喔！');
@@ -279,7 +298,11 @@ export class GameController {
 
   play(card: Card, color: PlayableColor | null = null, target: number | null = null): boolean {
     this.choosing = false;
-    const ok = this.act((e) => e.play(HUMAN, card, color, target));
+    if (this.refuse(this.checkPlay(card, color))) return false;
+    const ok = this.act((e) => {
+      e.play(HUMAN, card, color, target);
+      this.script?.advance();
+    });
     if (!ok) this.schedule();
     return ok;
   }
@@ -290,7 +313,12 @@ export class GameController {
     this.schedule();
   }
 
-  draw = (): boolean => this.act((e) => e.draw(HUMAN));
+  draw = (): boolean =>
+    !this.refuse(this.script?.checkDraw()) &&
+    this.act((e) => {
+      e.draw(HUMAN);
+      this.script?.advance();
+    });
   pass = (): boolean => this.act((e) => e.passTurn(HUMAN));
   challenge = (): boolean => this.act((e) => e.challenge(HUMAN));
 
@@ -300,6 +328,16 @@ export class GameController {
       if (e.lastVulnerable !== null && e.lastVulnerable !== HUMAN) e.catchLast(HUMAN);
       else e.callLast(HUMAN);
     });
+
+  private checkPlay(card: Card, color: PlayableColor | null = null): string | null | undefined {
+    return this.script?.checkPlay(card, this.engine!.players[HUMAN].saidLast, color);
+  }
+
+  /** 教學局不允許這個動作時顯示提示。 */
+  private refuse(problem: string | null | undefined): boolean {
+    if (problem) this.onHint(problem);
+    return Boolean(problem);
+  }
 
   private act(fn: (e: GameEngine) => void): boolean {
     if (!this.engine) return false;
@@ -322,7 +360,9 @@ export class GameController {
     const myTurn = this.isMyTurn();
     const inCombo = myTurn && e.comboRank !== null;
     const me = e.players[HUMAN];
-    const legal = e.legalCards(HUMAN);
+    const script = this.script;
+    // 教學時只有劇本要出的那張牌會發光
+    const legal = e.legalCards(HUMAN).filter((c) => !script || c.uid === script.expected?.uid);
     const jump = e.jumpInCards(HUMAN);
     return {
       phase: e.phase,
@@ -348,14 +388,15 @@ export class GameController {
       myTurn,
       inCombo,
       usable: new Set((myTurn ? legal : jump).map((c) => c.uid)),
-      canDraw: myTurn && !e.drawnCard && !inCombo,
+      canDraw: myTurn && !e.drawnCard && !inCombo && (!script || script.wantsDraw),
       canPass: myTurn && (e.drawnCard !== null || inCombo),
       canChallenge: e.canChallenge(HUMAN),
       lastHint:
         (myTurn && me.hand.length === 2 && !me.saidLast && legal.length > 0) ||
         (playing && e.lastVulnerable === HUMAN),
       canCatch: playing && e.lastVulnerable !== null && e.lastVulnerable !== HUMAN,
-      statusText: this.statusText(e, legal, jump),
+      statusText: (myTurn && script?.coach(me.saidLast)) || this.statusText(e, legal, jump),
+      tutorial: script?.progress ?? null,
     };
   }
 

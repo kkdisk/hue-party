@@ -1,5 +1,6 @@
 /** 生涯戰績與成就判定（純資料，儲存由 app/storage 負責）。 */
 import type { GameEngine, GameEvent } from './engine';
+import { XP_ACHIEVEMENT, xpForEvent } from './progression';
 
 export interface Achievement {
   id: string;
@@ -28,6 +29,7 @@ export interface CareerStats {
   caughtCount: number;
   successfulChallenges: number;
   jumpIns: number;
+  xp: number;
   unlocked: string[];
 }
 
@@ -41,6 +43,7 @@ export const emptyStats = (): CareerStats => ({
   caughtCount: 0,
   successfulChallenges: 0,
   jumpIns: 0,
+  xp: 0,
   unlocked: [],
 });
 
@@ -55,6 +58,7 @@ export function recordEvent(s: CareerStats, ev: GameEvent, e: GameEngine, human 
     }
   };
 
+  s.xp += xpForEvent(ev, human);
   s.maxStackSeen = Math.max(s.maxStackSeen, e.maxPendingSeen);
   if (s.maxStackSeen >= 8) unlock('stack_master');
 
@@ -82,5 +86,6 @@ export function recordEvent(s: CareerStats, ev: GameEvent, e: GameEngine, human 
       unlock('first_win');
     }
   }
+  s.xp += XP_ACHIEVEMENT * fresh.length;
   return fresh;
 }

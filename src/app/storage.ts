@@ -14,6 +14,10 @@ export interface Settings {
   colorBlind: boolean;
   reducedMotion: boolean;
   sortMode: SortMode;
+  /** 牌背與牌桌主題；是否已解鎖由 progression.equipped 判斷。 */
+  cardBack: string;
+  tableTheme: string;
+  tutorialSeen: boolean;
   lastConfig: GameConfig;
 }
 
@@ -53,6 +57,7 @@ export function loadSettings(store: KeyValueStore, prefersReducedMotion = false)
   const raw = read(store, SETTINGS_KEY);
   const bool = (key: string, fallback: boolean) => (typeof raw[key] === 'boolean' ? raw[key] : fallback);
   const volume = typeof raw.volume === 'number' && Number.isFinite(raw.volume) ? raw.volume : 0.65;
+  const text = (key: string) => (typeof raw[key] === 'string' ? raw[key] : '');
   return {
     volume: Math.min(1, Math.max(0, volume)),
     muted: bool('muted', false),
@@ -60,6 +65,9 @@ export function loadSettings(store: KeyValueStore, prefersReducedMotion = false)
     colorBlind: bool('colorBlind', false),
     reducedMotion: bool('reducedMotion', prefersReducedMotion),
     sortMode: raw.sortMode === 'rank' ? 'rank' : 'color',
+    cardBack: text('cardBack'),
+    tableTheme: text('tableTheme'),
+    tutorialSeen: bool('tutorialSeen', false),
     lastConfig: raw.lastConfig ? sanitizeConfig(raw.lastConfig) : { ...DEFAULT_CONFIG },
   };
 }

@@ -1,5 +1,5 @@
 /**
- * 逐步重播：replays.json 是由原本的 Python 桌面版錄下的完整 AI 對戰（每一步盤面與事件的雜湊值）。
+ * 逐步重播：replays.json 是由原本的 Python 桌面版錄下的完整 AI 對戰（每一步盤面、事件與累積經驗值的雜湊值）。
  * 同一個種子在這裡必須走出完全相同的每一步，確保移植後規則與 AI 決策一致。
  */
 import { expect, test } from 'vitest';
@@ -13,7 +13,7 @@ import replays from './fixtures/replays.json';
 const o = (v: unknown) => (v === null || v === undefined ? '-' : String(v));
 const uids = (cards: Card[]) => cards.map((c) => c.uid).join(',');
 
-function snapshot(e: GameEngine, events: GameEvent[]): string {
+function snapshot(e: GameEngine, events: GameEvent[], xp: number): string {
   const head = [
     e.phase,
     e.roundNo,
@@ -58,6 +58,7 @@ function snapshot(e: GameEngine, events: GameEvent[]): string {
       .placements()
       .map((p) => p.name)
       .join('>'),
+    xp,
   ].join('#');
 }
 
@@ -106,7 +107,7 @@ test.each(replays.map((g) => [g.seed, g] as const))('對戰 #%i 與桌面版逐�
     if (n > 0) step(e, rng);
     const events = e.popEvents();
     for (const ev of events) recordEvent(stats, ev, e);
-    const text = snapshot(e, events);
+    const text = snapshot(e, events, stats.xp);
     if (fnv(text) !== hash) throw new Error(`第 ${n} 步開始不一致：${text}`);
     expect(e.totalCards()).toBe(108);
   }

@@ -7,6 +7,9 @@
 - **三種模式**：經典（先達目標分數）、快速局（起手 5 張、每回合 12 秒）、淘汰賽（每局手牌最多的人出局）
 - **可開關的村規**：同號連出、+2/+4 疊加、質疑 +4、7-0 換手牌、插隊、抽到能出為止
 - **三種電腦難度**，只依公開資訊與自己的手牌做決定
+- **互動教學**：7 個步驟的固定牌局，提示直接顯示在狀態列；不計入戰績與經驗值
+- **等級與外觀**：出牌、贏牌、解鎖成就累積經驗值，解鎖 5 種牌背與 5 種牌桌
+- 粒子、COMBO／插隊印章與獲勝彩帶；音效全部即時合成，依座位分左右聲道
 - 設定、戰績與成就存在瀏覽器的 localStorage，不需要帳號或伺服器
 - 色盲輔助、減少動態效果、完整鍵盤快捷鍵（遊戲內「玩法」有列表）
 
@@ -21,16 +24,17 @@ npm test              # 規則、AI、流程測試
 npm run lint
 npm run build
 npm run test:browser  # 用本機 Chrome 試玩 dist/，截圖在 artifacts/
+npm run test:browser -- phone rewards  # 只跑其中幾項
 ```
 
 推到 `main` 後，GitHub Actions 會測試、打包並部署到 GitHub Pages。
 
 | 路徑 | 內容 |
 |---|---|
-| `src/game/` | 規則引擎、AI、設定、成就（純邏輯，不碰 DOM） |
+| `src/game/` | 規則引擎、AI、設定、成就、經驗值、教學劇本（純邏輯，不碰 DOM） |
 | `src/app/` | 流程控制、演出佇列、存檔 |
-| `src/ui/` | 畫面、卡牌 SVG、WebAudio 音效 |
-| `tests/fixtures/replays.json` | 由原本的 Python 桌面版錄下的 48 場對戰，用來逐步比對規則是否一致 |
+| `src/ui/` | 畫面、卡牌 SVG、特效、音效（`synth.ts` 是純運算的合成器） |
+| `tests/fixtures/replays.json` | 由原本的 Python 桌面版錄下的 48 場對戰，用來逐步比對規則與經驗值是否一致 |
 
 介面新增中文字後，請重跑 `scripts/subset-fonts.py`，否則新字會用系統字型顯示。
 

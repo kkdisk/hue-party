@@ -144,6 +144,74 @@ describe('流程', () => {
   });
 });
 
+describe('教學局', () => {
+  const start = () => {
+    const made = make();
+    made.c.startTutorial('小明');
+    return { ...made, e: made.c.engine! };
+  };
+  /** 等小老師照劇本走完、輪到玩家，或整局結束。 */
+  const settle = (c: GameController) => {
+    for (let i = 0; i < 400 && (c.director.busy || !(c.isMyTurn() || c.engine!.phase === 'game_over')); i++)
+      vi.advanceTimersByTime(50);
+    return c.view()!;
+  };
+
+  test('照提示走完全程就會獲勝，而且不計戰績與經驗值', () => {
+    const { c, hints, e } = start();
+    const saved = vi.fn();
+    const over = vi.fn();
+    c.onStatsChanged = saved;
+    c.onRoundOver = over;
+    const steps: number[] = [];
+    for (let v = settle(c); e.phase === 'playing'; v = settle(c)) {
+      steps.push(v.tutorial!.step);
+      expect(v.statusText.length).toBeLessThanOrEqual(45); // 手機狀態列放得下
+      expect(v.canPass).toBe(false);
+      if (v.canDraw) {
+        expect(v.usable.size).toBe(0);
+        expect(c.draw()).toBe(true);
+        continue;
+      }
+      expect(v.usable.size).toBe(1); // 只有該出的牌會發光
+      const [uid] = v.usable;
+      if (v.lastHint) {
+        expect(c.preparePlay(uid)).toBeNull();
+        expect(hints.at(-1)).toContain('最後一張');
+        c.lastCard();
+        expect(settle(c).statusText).toContain('喊好了');
+      }
+      const req = c.preparePlay(uid)!;
+      if (req.needsColor) {
+        expect(c.play(req.card, 'red')).toBe(false);
+        expect(hints.at(-1)).toContain('黃');
+      }
+      expect(c.play(req.card, req.needsColor ? 'yellow' : null)).toBe(true);
+    }
+    expect(steps).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    expect(e.players[e.roundWinner!].name).toBe('小明');
+    vi.advanceTimersByTime(10_000);
+    expect(over).toHaveBeenCalledTimes(1);
+    expect(c.stats).toEqual(emptyStats());
+    expect(saved).not.toHaveBeenCalled();
+  });
+  test('走錯步會提示，盤面不變', () => {
+    const { c, hints, e } = start();
+    const v = settle(c);
+    const wrong = v.hand.find((card) => !v.usable.has(card.uid))!;
+    expect(c.preparePlay(wrong.uid)).toBeNull();
+    expect(hints.at(-1)).toContain('發光');
+    expect(c.draw()).toBe(false);
+    expect(c.pass()).toBe(false);
+    expect([e.discard.length, e.players[0].hand.length]).toEqual([1, 5]);
+  });
+  test('開新的一場就離開教學', () => {
+    const { c } = start();
+    c.newGame({ ...DEFAULT_CONFIG, aiCount: 1 });
+    expect(c.view()!.tutorial).toBeNull();
+  });
+});
+
 describe('快速局倒數', () => {
   const start = () => {
     const { c } = make();
@@ -188,10 +256,12 @@ describe('存檔', () => {
     s.volume = 0.3;
     s.sortMode = 'rank';
     s.lastConfig = { ...s.lastConfig, aiCount: 5, mode: 'quick' };
+    s.cardBack = 'gold';
+    s.tutorialSeen = true;
     saveSettings(store, s);
-    saveStats(store, { ...emptyStats(), gamesWon: 2, unlocked: ['first_win'] });
+    saveStats(store, { ...emptyStats(), xp: 321, gamesWon: 2, unlocked: ['first_win'] });
     expect(loadSettings(store)).toEqual(s);
-    expect(loadStats(store)).toMatchObject({ gamesWon: 2, unlocked: ['first_win'] });
+    expect(loadStats(store)).toMatchObject({ xp: 321, gamesWon: 2, unlocked: ['first_win'] });
     expect([...store.m.keys()].every((k) => k.startsWith('hue-party:'))).toBe(true);
   });
   test('壞掉的資料改用預設值', () => {

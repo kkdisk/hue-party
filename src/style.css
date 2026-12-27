@@ -19,6 +19,7 @@
   --blue: #2f80ed;
   --felt: #5b4bdb;
   --felt-dot: #6857e6;
+  --accent: #5b4bdb;
   --paper: #fff;
   --paper-alt: #f3f0ff;
   --current: #ffc83d;
@@ -28,6 +29,27 @@
   font-family: "Fredoka", "Hue Round TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
   color: var(--ink);
   -webkit-tap-highlight-color: transparent;
+}
+/* 牌桌主題：[data-table] 放在 <html> 換整個背景，放在色票上則是預覽 */
+[data-table="purple"] {
+  --felt: #5b4bdb;
+  --felt-dot: #6857e6;
+}
+[data-table="ocean"] {
+  --felt: #1b6fa8;
+  --felt-dot: #2a84c2;
+}
+[data-table="forest"] {
+  --felt: #1a7a57;
+  --felt-dot: #25906a;
+}
+[data-table="sunset"] {
+  --felt: #bd4a35;
+  --felt-dot: #cf5e48;
+}
+[data-table="night"] {
+  --felt: #24204a;
+  --felt-dot: #37316b;
 }
 *,
 *::before,
@@ -40,6 +62,9 @@
 body {
   margin: 0;
   min-height: 100dvh;
+}
+body,
+.swatch {
   background-color: var(--felt);
   background-image:
     radial-gradient(circle, var(--felt-dot) 3px, transparent 3.5px),
@@ -189,8 +214,115 @@ dialog::backdrop {
   width: min(340px, 86vw);
 }
 .menu footer {
-  color: #e0dbff;
+  color: #fff;
   font-size: 0.85rem;
+}
+
+/* ---------------------------------------------------------------- 等級與外觀 */
+.xp-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+}
+.menu .xp-bar {
+  width: min(340px, 86vw);
+  padding: 6px 12px 6px 6px;
+  border-radius: 99px;
+  background: var(--ink);
+  color: #fff;
+}
+.lv {
+  padding: 2px 12px;
+  border: 2px solid var(--ink);
+  border-radius: 99px;
+  background: var(--yellow);
+  color: var(--ink);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.track {
+  flex: 1;
+  height: 14px;
+  overflow: hidden;
+  border: 2px solid var(--ink);
+  border-radius: 99px;
+  background: #cfcbe3;
+}
+.fill {
+  display: block;
+  height: 100%;
+  background: var(--green);
+}
+.fill.grow {
+  animation: grow 0.9s 0.2s ease-out backwards;
+}
+.amount {
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+.gains {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--paper-alt);
+}
+.gains.up {
+  background: #d6f5e4;
+}
+.looks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 8px;
+}
+.looks label {
+  position: relative;
+  display: grid;
+  gap: 4px;
+  align-content: start;
+  justify-items: center;
+  padding: 10px 4px 8px;
+  border: 3px solid transparent;
+  border-radius: 14px;
+  background: var(--paper-alt);
+  text-align: center;
+  cursor: pointer;
+}
+.looks label:has(:checked) {
+  border-color: var(--ink);
+  background: #fff0c2;
+}
+.looks label:has(:focus-visible) {
+  outline: 4px solid var(--accent);
+}
+.looks .locked {
+  cursor: default;
+}
+.looks .locked .card,
+.looks .locked .swatch {
+  opacity: 0.45;
+}
+.looks input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+.looks .card {
+  width: 56px;
+}
+.looks small {
+  color: var(--ink-soft);
+}
+.swatch {
+  width: 76px;
+  height: 52px;
+  border: var(--line);
+  border-radius: 10px;
 }
 
 /* ---------------------------------------------------------------- 開局設定與面板內容 */
@@ -223,7 +355,7 @@ input[type="text"] {
 }
 input[type="range"] {
   min-height: 44px;
-  accent-color: var(--felt);
+  accent-color: var(--accent);
 }
 fieldset {
   min-width: 0;
@@ -267,7 +399,7 @@ legend {
   background: var(--yellow);
 }
 .segments input:focus-visible + span {
-  outline: 4px solid var(--felt);
+  outline: 4px solid var(--accent);
 }
 .toggles {
   display: grid;
@@ -534,7 +666,7 @@ legend {
   padding: 0 5px;
   border: 2px solid var(--ink);
   border-radius: 7px;
-  background: var(--felt);
+  background: var(--accent);
   color: #fff;
   font-weight: 700;
   text-align: center;
@@ -637,6 +769,7 @@ legend {
   aspect-ratio: 1;
   border: 6px dashed var(--current);
   border-radius: 50%;
+  background: rgb(31 26 58 / 22%);
   animation: spin 14s linear infinite;
 }
 .ring.reverse {
@@ -692,6 +825,16 @@ legend {
 .my-turn .status {
   background: var(--yellow);
 }
+.tutorial .status {
+  min-height: 3.6em; /* 固定高度，提示長短不同時盤面不會跳動 */
+  padding: 6px 18px;
+  line-height: 1.4;
+}
+.tutorial.my-turn .status::before {
+  content: "🧑‍🏫";
+  flex: none;
+  font-size: 1.6em;
+}
 .clock {
   flex: none;
   display: grid;
@@ -700,7 +843,7 @@ legend {
   height: 34px;
   border-radius: 50%;
   background:
-    radial-gradient(#fff 55%, transparent 57%), conic-gradient(var(--felt) var(--left, 360deg), #cfcbe3 0);
+    radial-gradient(#fff 55%, transparent 57%), conic-gradient(var(--accent) var(--left, 360deg), #cfcbe3 0);
   font-weight: 700;
 }
 .clock.urgent {
@@ -825,6 +968,53 @@ legend {
   left: 0;
   opacity: 0;
 }
+.fx {
+  position: fixed;
+  z-index: 35;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.bit,
+.ribbon,
+.stamp {
+  position: absolute;
+  top: 0;
+  left: 0;
+  opacity: 0;
+}
+.bit {
+  font-size: 13px;
+  line-height: 1;
+  -webkit-text-stroke: 3px var(--ink);
+  paint-order: stroke fill;
+}
+.bit.star {
+  font-size: 24px;
+}
+.ribbon {
+  border: 2px solid var(--ink);
+  border-radius: 3px;
+}
+.stamp {
+  display: grid;
+  justify-items: center;
+  padding: clamp(4px, 1.6dvh, 12px) clamp(18px, 5vw, 34px);
+  border: 5px solid var(--ink);
+  border-radius: 20px;
+  box-shadow: 0 7px 0 var(--ink);
+  color: #fff;
+  font-size: clamp(1.6rem, min(10vw, 9dvh), 4rem);
+  font-weight: 700;
+  line-height: 1.15;
+  white-space: nowrap;
+  -webkit-text-stroke: 7px var(--ink);
+  paint-order: stroke fill;
+}
+.stamp-sub {
+  font-size: 0.42em;
+  -webkit-text-stroke-width: 4px;
+}
 .banner,
 .hint {
   position: absolute;
@@ -867,6 +1057,11 @@ legend {
 @keyframes spin {
   to {
     rotate: 360deg;
+  }
+}
+@keyframes grow {
+  from {
+    width: var(--from);
   }
 }
 @keyframes pulse {
@@ -936,6 +1131,10 @@ legend {
     top: auto;
     bottom: 6px;
   }
+  /* 教學局手牌少，只需要一排的高度 */
+  .tutorial .hand {
+    height: calc(var(--hand-w) * 1.5 + 30px);
+  }
   .key {
     display: none;
   }
@@ -953,6 +1152,40 @@ legend {
 
 /* 橫向手機：高度很小，全部壓縮 */
 @media (max-height: 500px) {
+  .menu {
+    flex-flow: row wrap;
+    align-content: center;
+    gap: 10px;
+  }
+  .menu > .logo,
+  .menu > .sub,
+  .menu > .row,
+  .menu > footer {
+    justify-content: center;
+    width: 100%;
+    margin: 0;
+    text-align: center;
+  }
+  .menu > .sub {
+    margin-top: 8px;
+    font-size: 1rem;
+  }
+  .menu > .big {
+    width: min(270px, 44vw);
+  }
+  .result[open] {
+    gap: 8px;
+    width: min(640px, calc(100vw - 24px));
+  }
+  .ranking {
+    grid-template-columns: 1fr 1fr;
+  }
+  .ranking li {
+    padding: 4px 12px;
+  }
+  .gains {
+    padding: 6px 12px;
+  }
   .seat {
     padding: 3px 8px;
   }
@@ -997,6 +1230,14 @@ legend {
   .status {
     padding: 1px 12px;
     font-size: 0.85rem;
+  }
+  .tutorial {
+    --pile-w: 42px;
+  }
+  .tutorial .status {
+    min-height: 2.7em;
+    padding: 1px 14px;
+    line-height: 1.2;
   }
   .actions {
     grid-template-columns: 1fr 1fr;

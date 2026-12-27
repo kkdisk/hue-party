@@ -12,13 +12,16 @@ import { PROFILES, pickQuip } from '../game/ai';
 import { type Card, COLOR_NAME, PLAYABLE_COLORS, type PlayableColor, sortHand } from '../game/cards';
 import type { EventKind } from '../game/engine';
 import { Rng } from '../game/rng';
-import { cardEl, HEX, MARK } from './card';
+import { cardEl, cardSvg, HEX, MARK } from './card';
 import { button, type DialogHandle, h, openDialog, span } from './dom';
+import { Fx } from './fx';
 import type { Sound } from './sound';
 
 const AVATAR = ['#ff8a95', '#7fb2f5', '#7edda9', '#ffdd85', '#c9a8ff'];
 const DANGER = new Set<EventKind>(['penalty', 'stack', 'caught', 'eliminated']);
 const LOG_LIMIT = 200;
+/** 倒數剩幾秒開始滴答；最後三秒音調變高。 */
+const TICK_FROM = 5;
 
 interface Seat {
   el: HTMLElement;
@@ -54,6 +57,8 @@ export class TableScreen {
   private readonly banner = h('div', { class: 'banner', role: 'status' });
   private readonly hint = h('div', { class: 'hint', role: 'alert' });
   private readonly log = h('ol', { class: 'log', 'aria-label': '對戰紀錄' });
+  private readonly fx = new Fx();
+  private readonly center: HTMLElement;
   private readonly flights = h('div', { class: 'flights', 'aria-hidden': 'true' });
   private readonly seats = new Map<string, Seat>();
   private readonly cards = new Map<number, HTMLElement>();
@@ -63,6 +68,8 @@ export class TableScreen {
   private bannerTimer = 0;
   private hintTimer = 0;
   private clockTimer = 0;
+  /** 最近一次滴答時的剩餘秒數。 */
+  private lastTick = 0;
 
   constructor(
     private readonly game: GameController,
@@ -84,6 +91,14 @@ export class TableScreen {
     const icon = (text: string, label: string, fn: () => void) =>
       button(text, 'white', fn, { class: 'icon', 'aria-label': label, title: label });
 
+    this.center = h(
+      'section',
+      { class: 'center', 'aria-label': '牌堆' },
+      h('div', { class: 'pile' }, this.deck, this.deckCount),
+      h('div', { class: 'pile' }, this.ring, this.discard),
+      h('div', { class: 'info' }, h('div', { class: 'color' }, this.colorDot, this.colorText), this.pending),
+    );
+
     this.el = h(
       'main',
       { class: 'table' },
@@ -101,23 +116,13 @@ export class TableScreen {
         ),
       ),
       this.seatsEl,
-      h(
-        'section',
-        { class: 'center', 'aria-label': '牌堆' },
-        h('div', { class: 'pile' }, this.deck, this.deckCount),
-        h('div', { class: 'pile' }, this.ring, this.discard),
-        h(
-          'div',
-          { class: 'info' },
-          h('div', { class: 'color' }, this.colorDot, this.colorText),
-          this.pending,
-        ),
-      ),
+      this.center,
       this.status,
       this.hand,
       h('div', { class: 'actions' }, this.challengeBtn, this.drawBtn, this.passBtn, this.lastBtn),
       this.log,
       this.flights,
+      this.fx.el,
       this.banner,
       this.hint,
     );
@@ -139,6 +144,7 @@ export class TableScreen {
     this.seats.clear();
     this.cards.clear();
     for (const el of [this.seatsEl, this.hand, this.discard, this.log, this.flights]) el.replaceChildren();
+    this.fx.clear();
     this.banner.classList.remove('show');
     this.hint.classList.remove('show');
     this.showClock(null);
@@ -155,8 +161,10 @@ export class TableScreen {
   private commit(v: TableView): void {
     this.view = v;
     const me = v.players[HUMAN];
-    this.title.textContent =
-      v.mode === 'elimination'
+    this.el.classList.toggle('tutorial', v.tutorial !== null);
+    this.title.textContent = v.tutorial
+      ? `📖 教學 ${v.tutorial.step} / ${v.tutorial.total}`
+      : v.mode === 'elimination'
         ? `💥 淘汰賽・第 ${v.roundNo} 局・剩 ${v.players.length} 人`
         : `${v.mode === 'quick' ? '⚡ ' : ''}第 ${v.roundNo} 局・你 ${me.score} / ${v.targetScore} 分`;
     this.el.classList.toggle('my-turn', v.myTurn);
@@ -305,15 +313,27 @@ export class TableScreen {
       this.addLog(`🏅 解鎖成就：${a.icon} ${a.title} — ${a.desc}`, 'round_end');
       if (!b.instant) {
         this.showBanner(`🏅 成就解鎖：${a.title}！`);
-        this.sound.play('win');
+        this.sound.play('achievement');
       }
     }
     if (!ev) return;
     this.addLog(ev.text, ev.kind);
     const comboCount = this.trackCombo(ev.kind, ev.player);
     if (b.instant) return;
-    this.sound.playEvent(ev.kind);
-    if (comboCount >= 2) this.showBanner(`COMBO ×${comboCount}`, comboCount >= 3);
+    const flightMs = b.durationMs * 0.75;
+    const burst = Math.min(Math.max(1, ev.count), MAX_BURST);
+    const each = burst > 1 ? flightMs * 0.6 : flightMs;
+    const gap = burst > 1 ? (flightMs - each) / (burst - 1) : 0;
+    this.sound.playEvent(ev, {
+      human: HUMAN,
+      players: this.view?.players.length ?? 2,
+      combo: comboCount,
+      land: this.motion ? flightMs / 1000 : 0,
+      burst: { count: burst, gap: gap / 1000 },
+    });
+    const name = this.view?.players[ev.player ?? -1]?.name ?? '';
+    if (comboCount >= 2) this.stamp(`COMBO ×${comboCount}`, name, comboCount >= 3 ? HEX.red : HEX.yellow);
+    else if (ev.kind === 'jump_in') this.stamp('插隊！', name, HEX.blue);
     else if (ev.toast) this.showBanner(ev.toast, DANGER.has(ev.kind));
 
     const speaker = ['penalty', 'caught', 'skip'].includes(ev.kind) ? (ev.target ?? ev.player) : ev.player;
@@ -322,18 +342,19 @@ export class TableScreen {
       if (quip) this.say(speaker, quip);
     }
 
-    const flightMs = b.durationMs * 0.75;
     if ((ev.kind === 'play' || ev.kind === 'jump_in') && ev.card) {
       const mine = ev.player === HUMAN ? this.cards.get(ev.card.uid) : undefined;
       const from = mine ?? this.anchor(ev.player);
       this.fly(ev.card, from, this.discard, flightMs, 0, true);
+      if (this.motion) {
+        const wild = ev.card.color === 'wild';
+        const color = wild ? '#fff' : HEX[ev.card.color];
+        this.fx.burst(this.discard, color, wild ? 20 : 12, 650 / this.settings.animSpeed, flightMs);
+      }
       if (mine) mine.style.visibility = 'hidden'; // 落地後盤面更新時整張移除
     } else if (ev.kind === 'draw' || ev.kind === 'penalty' || ev.kind === 'caught') {
       const who = ev.target ?? ev.player;
       const mine = who === HUMAN && ev.card ? this.cards.get(ev.card.uid) : undefined;
-      const burst = Math.min(Math.max(1, ev.count), MAX_BURST);
-      const each = burst > 1 ? flightMs * 0.6 : flightMs;
-      const gap = burst > 1 ? (flightMs - each) / (burst - 1) : 0;
       for (let i = 0; i < burst; i++) {
         const last = i === burst - 1;
         this.fly(last && mine ? ev.card : null, this.deck, mine ?? this.anchor(who), each, i * gap);
@@ -396,6 +417,12 @@ export class TableScreen {
     ).onfinish = () => el.remove();
   }
 
+  /** 大字印章；減少動態效果時改用一般橫幅。 */
+  private stamp(text: string, name: string, color: string): void {
+    if (this.motion) this.fx.stamp(this.center, text, name, color, 1000 / this.settings.animSpeed);
+    else this.showBanner(`${text} ${name}`);
+  }
+
   private shake(): void {
     if (!this.motion) return;
     const x = (n: number) => ({ transform: `translateX(${n}px)` });
@@ -422,6 +449,7 @@ export class TableScreen {
   }
 
   showHint(text: string): void {
+    this.sound.play('deny');
     this.hint.textContent = text;
     this.hint.classList.add('show');
     clearTimeout(this.hintTimer);
@@ -431,11 +459,19 @@ export class TableScreen {
   private showClock(c: TurnClock | null): void {
     clearInterval(this.clockTimer);
     this.clock.hidden = c === null;
-    if (!c) return;
+    if (!c) {
+      this.lastTick = 0;
+      return;
+    }
     const end = Date.now() + c.leftMs;
     const tick = () => {
       const left = c.running ? Math.max(0, end - Date.now()) : c.leftMs;
-      this.clock.textContent = String(Math.ceil(left / 1000));
+      const seconds = Math.ceil(left / 1000);
+      if (c.running && seconds !== this.lastTick && seconds > 0) {
+        this.lastTick = seconds;
+        if (seconds <= TICK_FROM) this.sound.play('tick', { rate: seconds <= 3 ? 1.5 : 1 });
+      }
+      this.clock.textContent = String(seconds);
       this.clock.style.setProperty('--left', `${(left / c.totalMs) * 360}deg`);
       this.clock.classList.toggle('urgent', left <= 3000);
     };
@@ -517,6 +553,7 @@ export class TableScreen {
 
   syncTools(): void {
     const { muted, sortMode, colorBlind } = this.settings;
+    this.deck.innerHTML = cardSvg(null); // 牌背可能換過
     this.muteBtn.textContent = muted ? '🔇' : '🔊';
     this.muteBtn.setAttribute('aria-label', muted ? '開啟音效 (M)' : '靜音 (M)');
     this.sortBtn.textContent = sortMode === 'color' ? '🎨' : '🔢';

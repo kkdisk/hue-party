@@ -67,16 +67,71 @@ function face(card: Card): string {
 <g>${corner}</g><g transform="rotate(180 56 84)">${corner}</g>`;
 }
 
-const BACK = `<rect x="2" y="2" width="108" height="164" rx="16" fill="#fff" stroke="${INK}" stroke-width="4"/>
-<rect x="9" y="9" width="94" height="150" rx="10" fill="#5b4bdb"/>
-<g transform="rotate(-32 56 84)">${[HEX.red, HEX.yellow, HEX.green, HEX.blue]
-  .map((c, i) => `<rect x="9" y="${64 + i * 10}" width="94" height="10" fill="${c}"/>`)
-  .join('')}</g>
-<circle cx="56" cy="84" r="26" fill="#fff" stroke="${INK}" stroke-width="3.5"/>${pie(56, 84, 17)}`;
+interface BackStyle {
+  panel: string;
+  dots?: string;
+  stripes: string[];
+  /** 中央徽章：24×24 的圖示路徑與顏色；不給就畫四色圓環。 */
+  badge?: [path: string, color: string];
+}
+/** 牌背樣式（解鎖條件見 game/progression.ts）。 */
+const BACKS: Record<string, BackStyle> = {
+  rainbow: { panel: '#5b4bdb', stripes: [HEX.red, HEX.yellow, HEX.green, HEX.blue] },
+  midnight: {
+    panel: '#1b1f4b',
+    dots: '#4a50a0',
+    stripes: ['#7fb2f5', '#b9a8ff'],
+    badge: ['M14 3a9 9 0 1 0 7 13A8 8 0 0 1 14 3Z', '#ffdd85'],
+  },
+  flame: {
+    panel: '#c2275a',
+    dots: '#e0567f',
+    stripes: [HEX.red, '#ff9f43', HEX.yellow],
+    badge: ['M12 2c1 4 6 6 6 12a6 6 0 0 1-12 0c0-2 1-4 2.5-5 0 2 .5 3 1.5 3.5C9.5 9 10 5 12 2Z', '#ff6b3d'],
+  },
+  mint: {
+    panel: '#1e8a63',
+    dots: '#5fd4a6',
+    stripes: ['#fff', '#7edda9', '#fff'],
+    badge: ['M20 4C10 4 4 8 4 15c0 3 2 5 5 5 7 0 11-6 11-16ZM5 20l8-9', HEX.green],
+  },
+  gold: {
+    panel: '#b8860b',
+    dots: '#dcb23c',
+    stripes: ['#fff3c4', HEX.yellow, '#fff3c4'],
+    badge: ['M4 18.5h16l2-11-6 4.5-4-7.5-4 7.5-6-4.5Z', HEX.yellow],
+  },
+};
 
-/** 牌面 SVG；card 為 null 時畫牌背。內容只來自固定樣板，沒有使用者輸入。 */
-export function cardSvg(card: Card | null): string {
-  return `<svg viewBox="0 0 112 168" aria-hidden="true">${card ? face(card) : BACK}</svg>`;
+function back(id: string): string {
+  const { panel, dots, stripes, badge } = BACKS[id] ?? BACKS.rainbow;
+  const spots = dots
+    ? Array.from(
+        { length: 40 },
+        (_, i) => `<circle cx="${20 + (i % 5) * 18}" cy="${21 + Math.floor(i / 5) * 18}" r="2.5"/>`,
+      ).join('')
+    : '';
+  const top = 84 - stripes.length * 5;
+  const center = badge
+    ? `<path transform="translate(37 65) scale(1.6)" d="${badge[0]}" fill="${badge[1]}" stroke="${INK}" stroke-width="1.6" stroke-linejoin="round"/>`
+    : pie(56, 84, 17);
+  return `<rect x="2" y="2" width="108" height="164" rx="16" fill="#fff" stroke="${INK}" stroke-width="4"/>
+<rect x="9" y="9" width="94" height="150" rx="10" fill="${panel}"/><g fill="${dots}">${spots}</g>
+<g transform="rotate(-32 56 84)">${stripes
+    .map((c, i) => `<rect x="9" y="${top + i * 10}" width="94" height="10" fill="${c}"/>`)
+    .join('')}</g>
+<circle cx="56" cy="84" r="26" fill="#fff" stroke="${INK}" stroke-width="3.5"/>${center}`;
+}
+
+let currentBack = 'rainbow';
+/** 換牌背；之後畫的牌背都用這個樣式。 */
+export function setCardBack(id: string): void {
+  currentBack = id;
+}
+
+/** 牌面 SVG；card 為 null 時畫牌背（預設是目前套用的樣式）。內容只來自固定樣板，沒有使用者輸入。 */
+export function cardSvg(card: Card | null, backId = currentBack): string {
+  return `<svg viewBox="0 0 112 168" aria-hidden="true">${card ? face(card) : back(backId)}</svg>`;
 }
 
 export function cardEl(card: Card | null, tag: 'div' | 'button' = 'div'): HTMLElement {

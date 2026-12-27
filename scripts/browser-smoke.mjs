@@ -1,5 +1,5 @@
 // 用真的瀏覽器點擊試玩打包後的網站：各種螢幕尺寸並行，檢查版面、快捷鍵、存檔與整場流程。
-// 需要先 npm run build；截圖放在 artifacts/。
+// 需要先 npm run build；截圖放在 artifacts/。加上名稱可以只跑其中幾項，例如：npm run test:browser -- tutorial-phone
 import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
@@ -28,9 +28,26 @@ const browser = await chromium.launch({ channel: 'chrome' });
 
 async function open(viewport, touch, storage = {}) {
   const context = await browser.newContext({ viewport, hasTouch: touch, isMobile: touch });
+  context.setDefaultTimeout(8000); // 找不到元素時早點失敗
   await context.addInitScript((init) => {
     for (const [k, v] of Object.entries(init)) if (!localStorage.getItem(k)) localStorage.setItem(k, v);
   }, storage);
+  // 記下實際送進 WebAudio 播放的音效
+  await context.addInitScript(() => {
+    window.__sounds = [];
+    window.__pans = [];
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      window.__sounds.push({ sec: this.buffer.duration, rate: this.playbackRate.value });
+      return start.apply(this, args);
+    };
+    const pan = AudioContext.prototype.createStereoPanner;
+    AudioContext.prototype.createStereoPanner = function () {
+      const node = pan.call(this);
+      window.__pans.push(node.pan);
+      return node;
+    };
+  });
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
@@ -62,6 +79,9 @@ async function checkLayout(page, name) {
         if (w > 3 && h > 3) out.push(`${a} 與 ${b} 重疊 ${Math.round(w)}×${Math.round(h)}`);
       }
     });
+    const [left, status] = [box('.deck-count'), box('.status')];
+    if (left.bottom > status.top + 2 && left.right > status.left && left.left < status.right)
+      out.push('狀態列蓋住剩餘張數');
     for (const c of document.querySelectorAll('.hand .card')) {
       const r = c.getBoundingClientRect();
       if (r.left < -4 || r.right > innerWidth + 4 || r.bottom > innerHeight + 8) out.push('手牌超出畫面');
@@ -108,6 +128,10 @@ async function playthrough(name, viewport, touch, config) {
   const { page, errors, context } = await open(viewport, touch, settings(config));
   const shot = (step) => page.screenshot({ path: join('artifacts', `${name}-${step}.png`) });
   await shot('1-menu');
+  assert.ok(
+    await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight),
+    `${name} 主選單不用捲動`,
+  );
   await page.getByRole('button', { name: '開始遊戲' }).click();
   await shot('2-setup');
   await page.getByRole('button', { name: '開始對戰' }).click();
@@ -134,6 +158,9 @@ async function playthrough(name, viewport, touch, config) {
   await playRound(page, name);
   await page.waitForTimeout(300);
   await shot('5-result');
+  const title = await page.locator('dialog.result h2').boundingBox();
+  const panel = await page.locator('dialog.result').boundingBox();
+  assert.ok(title.y >= panel.y, `${name} 結算標題看得到`);
   await page.locator('dialog.result .yellow').click();
   await page.clock.runFor(1500);
   assert.equal(await page.locator('dialog').count(), 0);
@@ -220,19 +247,218 @@ async function interactions() {
   await context.close();
 }
 
-const jobs = [
-  playthrough('desktop', { width: 1280, height: 720 }, false, { jumpIn: true, sevenZero: true }),
-  playthrough('wide', { width: 1920, height: 1080 }, false, { aiCount: 3, mode: 'quick' }),
-  playthrough('phone', { width: 375, height: 667 }, true, { sevenZero: true }),
-  playthrough('phone-tall', { width: 412, height: 915 }, true, { aiCount: 2, mode: 'elimination' }),
-  playthrough('landscape', { width: 844, height: 390 }, true, { mode: 'quick' }),
-  playthrough('tablet', { width: 768, height: 1024 }, true, { mode: 'elimination' }),
-  interactions(),
-];
-const results = await Promise.allSettled(jobs);
+/** 教學局：每一步都檢查版面，照狀態列的提示走到完成；進行中的牌局與戰績不受影響。 */
+async function tutorial(name, viewport, touch) {
+  const { page, errors, context } = await open(viewport, touch);
+  const stats = () => page.evaluate(() => localStorage.getItem('hue-party:stats:v1'));
+  await page.getByRole('button', { name: '先看教學' }).click();
+  for (let step = 1; step <= 7; step++) {
+    for (let i = 0; i < 60; i++) {
+      await page.clock.runFor(200);
+      const ready = await page.evaluate(() => {
+        const g = window.__game;
+        return !g.director.busy && (g.isMyTurn() || g.engine.phase === 'game_over');
+      });
+      if (ready) break;
+    }
+    assert.ok(
+      (await page.locator('.round-info').textContent()).includes(`${step} / 7`),
+      `${name} 第 ${step} 步`,
+    );
+    await page.waitForTimeout(350);
+    await checkLayout(page, `${name} 教學第 ${step} 步`);
+    if (step === 3 || step === 6) await page.screenshot({ path: `artifacts/${name}-tutorial-${step}.png` });
+    if (step === 3) await page.locator('.deck').click();
+    else {
+      if (step === 6) await page.locator('.last').click({ force: true });
+      await page.locator('.hand .usable').click({ position: { x: 14, y: 24 } });
+      if (step === 4) await page.locator('dialog.choice').getByRole('button', { name: '黃' }).click();
+    }
+  }
+  await page.clock.runFor(6000);
+  await page.getByText('教學完成').waitFor();
+  assert.ok((await page.locator('dialog .ribbon').count()) > 0, '完成教學有彩帶');
+  await page.waitForTimeout(900);
+  await page.screenshot({ path: `artifacts/${name}-tutorial-done.png` });
+  assert.equal(await stats(), null, '教學不計戰績');
+  await page.getByRole('button', { name: '開始第一場' }).click();
+  await page.getByRole('button', { name: '返回' }).click();
+  assert.equal(await page.getByRole('button', { name: '先看教學' }).count(), 0, '看過教學就不再主推');
+
+  // 牌局進行到一半去看教學，回來仍可繼續
+  await page.getByRole('button', { name: '開始遊戲' }).click();
+  await page.getByRole('button', { name: '開始對戰' }).click();
+  await page.clock.runFor(1500);
+  await page.locator('.tools .icon').last().click();
+  await page.getByRole('button', { name: '回主選單' }).click();
+  await page.getByRole('button', { name: '教學' }).click();
+  await page.locator('.tools .icon').last().click();
+  await page.getByRole('button', { name: '跳過教學' }).click();
+  await page.getByRole('button', { name: '繼續牌局' }).click();
+  assert.equal(await page.locator('.seat').count(), 3);
+  assert.deepEqual(errors, [], name);
+  await context.close();
+}
+
+/** 外觀解鎖、經驗值結算、特效與音效。 */
+async function rewards(reduced) {
+  const name = reduced ? '減少動態' : '特效';
+  const { page, errors, context } = await open({ width: 1280, height: 720 }, false, {
+    'hue-party:settings:v1': JSON.stringify({ reducedMotion: reduced, tutorialSeen: true }),
+    'hue-party:stats:v1': JSON.stringify({ xp: 90, roundsPlayed: 3, unlocked: ['stack_master'] }),
+  });
+  await page.getByRole('button', { name: '外觀' }).click();
+  assert.equal(await page.locator('.looks input:disabled').count(), 7, '未解鎖的不能選');
+  await page.locator('.looks input[value="night"]').check();
+  await page.waitForTimeout(200);
+  if (!reduced) await page.screenshot({ path: 'artifacts/desktop-9-looks.png' });
+  await page.locator('dialog').getByRole('button', { name: '關閉' }).click();
+  await page.reload();
+  assert.equal(await page.evaluate(() => document.documentElement.dataset.table), 'night', '牌桌主題有存檔');
+
+  await page.getByRole('button', { name: '開始遊戲' }).click();
+  await page.getByRole('button', { name: '開始對戰' }).click();
+  await page.clock.runFor(1500);
+  const take = (hands, current, rules = {}) =>
+    page.evaluate(
+      ([hands, current, rules]) => {
+        const g = window.__game;
+        g.pause();
+        g.director.fastForward();
+        const e = g.engine;
+        let uid = 900 + Math.floor(Math.random() * 1e6);
+        const card = ([color, rank]) => ({ color, rank, uid: uid++ });
+        Object.assign(e, {
+          current,
+          direction: 1,
+          pendingDraw: 0,
+          drawnCard: null,
+          comboRank: null,
+          comboSteps: 1,
+          lastVulnerable: null,
+          currentColor: 'red',
+          phase: 'playing',
+        });
+        Object.assign(e.rules, rules);
+        e.discard = [card(['red', '5'])];
+        hands.forEach((h, i) => {
+          e.players[i].hand = h.map(card);
+        });
+        e.popEvents();
+        g.director.enqueue([], [], g.view());
+        window.__sounds.length = window.__pans.length = 0;
+      },
+      [hands, current, rules],
+    );
+  const count = (sel) => page.locator(sel).count();
+  const filler = [
+    ['yellow', '1'],
+    ['yellow', '2'],
+    ['yellow', '3'],
+  ];
+
+  // 連出三張：印章、粒子、逐次升高的音
+  await take(
+    [
+      [
+        ['red', '4'],
+        ['blue', '4'],
+        ['green', '4'],
+        ['blue', '1'],
+        ['blue', '2'],
+      ],
+    ],
+    0,
+  );
+  await page.locator('.hand .usable').first().click();
+  await page.clock.runFor(460);
+  assert.equal((await count('.fx .bit')) > 0, !reduced, `${name}：粒子`);
+  await page.locator('.hand .usable').first().click();
+  assert.equal(await count('.fx .stamp'), reduced ? 0 : 1, `${name}：COMBO 印章`);
+  await page.waitForTimeout(320);
+  if (!reduced) await page.screenshot({ path: 'artifacts/desktop-10-combo.png' });
+  else assert.ok((await page.locator('.banner').textContent()).includes('COMBO ×2'));
+  await page.clock.runFor(460);
+  await page.locator('.hand .usable').first().click();
+  const heard = await page.evaluate(() => window.__sounds);
+  const combo = heard.filter((s) => Math.abs(s.sec - 0.44) < 0.005).map((s) => s.rate);
+  assert.equal(combo.length, 2, `連出音效 ${JSON.stringify(heard)}`);
+  assert.ok(combo[1] > combo[0], 'COMBO 音高遞增');
+
+  // 對手插隊：印章，且聲音偏向座位那一側
+  await take(
+    [
+      filler,
+      filler,
+      [
+        ['green', '9'],
+        ['green', '8'],
+      ],
+      [
+        ['red', '5'],
+        ['blue', '6'],
+        ['blue', '7'],
+      ],
+    ],
+    1,
+    { jumpIn: true },
+  );
+  await page.evaluate(() => {
+    const g = window.__game;
+    g.engine.play(3, g.engine.players[3].hand[0]);
+    g.sync();
+  });
+  assert.equal(await count('.fx .stamp'), reduced ? 0 : 1, `${name}：插隊印章`);
+  assert.ok(
+    await page.evaluate(() => window.__pans.length > 0 && window.__pans.every((p) => p.value > 0)),
+    '右側對手在右聲道',
+  );
+  await page.waitForTimeout(320);
+  if (!reduced) await page.screenshot({ path: 'artifacts/desktop-11-jump.png' });
+
+  // 玩家獲勝：彩帶、經驗值與升級
+  await take([[['red', '9']], filler, filler, filler], 0);
+  await page.evaluate(() => window.__game.resume());
+  await page.locator('.hand .usable').first().click();
+  await page.clock.runFor(4000);
+  await page.locator('dialog.result').waitFor();
+  assert.equal((await count('dialog.result .ribbon')) > 0, !reduced, `${name}：彩帶`);
+  assert.ok((await page.locator('.gains').textContent()).includes('升級'));
+  await page.waitForTimeout(1200);
+  await page.screenshot({ path: `artifacts/desktop-12-win${reduced ? '-reduced' : ''}.png` });
+  assert.equal(await count('.fx .bit, .fx .stamp'), 0, '特效播完會移除');
+  assert.deepEqual(errors, [], name);
+  await context.close();
+}
+
+const JOBS = {
+  desktop: () =>
+    playthrough('desktop', { width: 1280, height: 720 }, false, { jumpIn: true, sevenZero: true }),
+  wide: () => playthrough('wide', { width: 1920, height: 1080 }, false, { aiCount: 3, mode: 'quick' }),
+  phone: () => playthrough('phone', { width: 375, height: 667 }, true, { sevenZero: true }),
+  'phone-tall': () =>
+    playthrough('phone-tall', { width: 412, height: 915 }, true, { aiCount: 2, mode: 'elimination' }),
+  landscape: () => playthrough('landscape', { width: 844, height: 390 }, true, { mode: 'quick' }),
+  tablet: () => playthrough('tablet', { width: 768, height: 1024 }, true, { mode: 'elimination' }),
+  interactions,
+  'tutorial-desktop': () => tutorial('desktop', { width: 1280, height: 720 }, false),
+  'tutorial-phone': () => tutorial('phone', { width: 375, height: 667 }, true),
+  'tutorial-phone-small': () => tutorial('phone-small', { width: 320, height: 568 }, true),
+  'tutorial-landscape': () => tutorial('landscape', { width: 844, height: 390 }, true),
+  'tutorial-landscape-small': () => tutorial('landscape-small', { width: 667, height: 375 }, true),
+  'tutorial-tablet': () => tutorial('tablet', { width: 768, height: 1024 }, true),
+  rewards: () => rewards(false),
+  'rewards-reduced': () => rewards(true),
+};
+const picked = process.argv.length > 2 ? process.argv.slice(2) : Object.keys(JOBS);
+const results = await Promise.allSettled(picked.map((name) => JOBS[name]()));
 await browser.close();
 server.close();
-const failed = results.filter((r) => r.status === 'rejected');
-for (const f of failed) console.error(f.reason?.message ?? f.reason);
-console.log(`瀏覽器試玩：${results.length - failed.length} / ${results.length} 通過`);
-process.exit(failed.length ? 1 : 0);
+let failed = 0;
+results.forEach((r, i) => {
+  if (r.status === 'fulfilled') return;
+  failed += 1;
+  console.error(`✗ ${picked[i]}：${r.reason?.message ?? r.reason}`);
+});
+console.log(`瀏覽器試玩：${results.length - failed} / ${results.length} 通過`);
+process.exit(failed ? 1 : 0);

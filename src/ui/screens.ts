@@ -3,8 +3,18 @@ import { ANIM_SPEEDS, type Settings } from '../app/storage';
 import { PROFILES } from '../game/ai';
 import { buildPlayers, type GameConfig, sanitizeConfig, TARGETS } from '../game/config';
 import type { GameEngine, Player } from '../game/engine';
+import {
+  COSMETICS,
+  type Cosmetic,
+  type CosmeticKind,
+  equipped,
+  type Gains,
+  isUnlocked,
+  type LevelInfo,
+  levelFor,
+} from '../game/progression';
 import { ACHIEVEMENTS, type CareerStats } from '../game/stats';
-import { HEX } from './card';
+import { cardSvg, HEX } from './card';
 import { button, type DialogHandle, h, openDialog, span } from './dom';
 
 declare const __APP_VERSION__: string;
@@ -12,9 +22,31 @@ declare const __APP_VERSION__: string;
 export interface MenuActions {
   start: () => void;
   resume: (() => void) | null;
+  tutorial: () => void;
+  /** 沒玩過的人：把教學放在顯眼的位置。 */
+  newcomer: boolean;
+  xp: number;
+  looks: () => void;
   stats: () => void;
   settings: () => void;
   help: () => void;
+}
+
+/** 等級與經驗值進度條；給 from 時從那個比例長到目前進度。 */
+function levelBar(info: LevelInfo, from?: number): HTMLElement {
+  const fill = span('fill');
+  fill.style.width = `${(info.into / info.needed) * 100}%`;
+  if (from !== undefined) {
+    fill.classList.add('grow');
+    fill.style.setProperty('--from', `${from * 100}%`);
+  }
+  return h(
+    'div',
+    { class: 'xp-bar' },
+    span('lv', `Lv ${info.level}`),
+    h('div', { class: 'track' }, fill),
+    span('amount', `${info.into} / ${info.needed}`),
+  );
 }
 
 export function menuScreen(a: MenuActions): HTMLElement {
@@ -32,9 +64,13 @@ export function menuScreen(a: MenuActions): HTMLElement {
     h('p', { class: 'sub' }, 'HUE PARTY'),
     a.resume && button('▶ 繼續牌局', 'green', a.resume, { class: 'big' }),
     button(a.resume ? '🆕 開新的一場' : '▶ 開始遊戲', 'yellow', a.start, { class: 'big' }),
+    a.newcomer && button('📖 第一次玩？先看教學', 'green', a.tutorial, { class: 'big' }),
+    levelBar(levelFor(a.xp)),
     h(
       'div',
       { class: 'row' },
+      !a.newcomer && button('📖 教學', 'white', a.tutorial),
+      button('🎨 外觀', 'white', a.looks),
       button('🏆 戰績', 'white', a.stats),
       button('⚙️ 設定', 'white', a.settings),
       button('❓ 玩法', 'white', a.help),
@@ -228,7 +264,7 @@ export function settingsDialog(s: Settings, changed: () => void): void {
     toggle('🔷 色盲輔助', '每種顏色加上不同形狀的記號', s.colorBlind, (v) =>
       update(() => (s.colorBlind = v))(),
     ),
-    toggle('🍃 減少動態效果', '不播放飛牌、震動與旋轉', s.reducedMotion, (v) =>
+    toggle('🍃 減少動態效果', '不播放飛牌、粒子、彩帶、震動與旋轉', s.reducedMotion, (v) =>
       update(() => (s.reducedMotion = v))(),
     ),
   );
@@ -280,6 +316,7 @@ export function statsDialog(s: CareerStats): void {
   infoDialog(
     '🏆 戰績與成就',
     'stats',
+    levelBar(levelFor(s.xp)),
     h(
       'dl',
       { class: 'numbers' },
@@ -302,22 +339,105 @@ export function statsDialog(s: CareerStats): void {
   );
 }
 
+/** 牌背與牌桌主題；已解鎖的點一下就套用。 */
+export function looksDialog(s: Settings, stats: CareerStats, changed: () => void): void {
+  const requirement = (c: Cosmetic) =>
+    c.achievement ? `成就「${ACHIEVEMENTS.find((a) => a.id === c.achievement)!.title}」` : `等級 ${c.level}`;
+  const group = (kind: CosmeticKind, title: string, key: 'cardBack' | 'tableTheme') =>
+    h(
+      'fieldset',
+      {},
+      h('legend', {}, title),
+      h(
+        'div',
+        { class: 'looks' },
+        ...COSMETICS.filter((c) => c.kind === kind).map((c) => {
+          const open = isUnlocked(c, stats);
+          const preview = span(kind === 'back' ? 'card' : 'swatch');
+          if (kind === 'back') preview.innerHTML = cardSvg(null, c.id);
+          else preview.dataset.table = c.id;
+          const input = h('input', {
+            type: 'radio',
+            name: key,
+            value: c.id,
+            disabled: !open,
+            checked: equipped(kind, s[key], stats) === c.id,
+            onChange: () => {
+              s[key] = c.id;
+              changed();
+            },
+          });
+          return h(
+            'label',
+            { class: open ? '' : 'locked' },
+            input,
+            preview,
+            h('b', {}, c.name),
+            h('small', {}, open ? '' : `🔒 ${requirement(c)}`),
+          );
+        }),
+      ),
+    );
+  infoDialog(
+    '🎨 外觀',
+    'looks-dialog',
+    levelBar(levelFor(stats.xp)),
+    group('back', '牌背', 'cardBack'),
+    group('table', '牌桌', 'tableTheme'),
+    h('p', { class: 'note' }, '出牌、贏牌和解鎖成就都會累積經驗值，升級就能換新外觀。'),
+  );
+}
+
+/** 教學完成：開始第一場或回主選單。 */
+export function tutorialDoneDialog(a: { play: () => void; menu: () => void }): DialogHandle {
+  return openDialog(
+    { title: '🎉 教學完成！', class: 'result', onEscape: a.menu },
+    h('p', {}, '你已經學會同色、同數字出牌、抽牌、跳過、萬用牌選色，還有喊「最後一張」。'),
+    h('p', { class: 'note' }, '疊加、質疑 +4、換手牌、插隊等規則，可以在開局設定裡開關。'),
+    h(
+      'div',
+      { class: 'row end' },
+      button('🏠 主選單', 'white', a.menu),
+      button('▶ 開始第一場', 'yellow', a.play, { class: 'big', autofocus: true }),
+    ),
+  );
+}
+
 export function pauseDialog(a: {
   resume: () => void;
   settings: () => void;
   help: () => void;
   menu: () => void;
+  tutorial: boolean;
 }): DialogHandle {
   return openDialog(
     { title: '⏸ 暫停', class: 'pause', onEscape: a.resume },
     button('▶ 繼續', 'yellow', a.resume, { class: 'big', autofocus: true }),
     button('⚙️ 設定', 'white', a.settings),
     button('❓ 玩法', 'white', a.help),
-    button('🏠 回主選單', 'white', a.menu),
+    button(a.tutorial ? '⏭ 跳過教學' : '🏠 回主選單', 'white', a.menu),
   );
 }
 
-export function resultDialog(e: GameEngine, a: { next: () => void; menu: () => void }): DialogHandle {
+/** 本局的經驗值進帳、升級與新解鎖的外觀。 */
+function gainsPanel({ xp, before, after, unlocks }: Gains): HTMLElement {
+  const up = after.level > before.level;
+  return h(
+    'section',
+    { class: `gains${up ? ' up' : ''}`, 'aria-label': '經驗值' },
+    h('b', {}, `+${xp} 經驗值${up ? '・⬆ 升級！' : ''}`),
+    levelBar(after, up ? 0 : before.into / before.needed),
+    ...unlocks.map((c) =>
+      h('small', {}, `🎁 新${c.kind === 'back' ? '牌背' : '牌桌'}「${c.name}」！到主選單的「外觀」換上`),
+    ),
+  );
+}
+
+export function resultDialog(
+  e: GameEngine,
+  gains: Gains,
+  a: { next: () => void; menu: () => void },
+): DialogHandle {
   const over = e.phase === 'game_over';
   const winner = e.players[e.roundWinner!];
   const out = e.pendingElimination === null ? null : e.players[e.pendingElimination];
@@ -342,6 +462,7 @@ export function resultDialog(e: GameEngine, a: { next: () => void; menu: () => v
     { title, class: 'result' },
     h('p', { class: 'note' }, `${winner.name} 出完手牌，拿下 ${e.lastRoundPoints} 分。`),
     h('ol', { class: 'ranking' }, ...ranking.map(row)),
+    gainsPanel(gains),
     h(
       'div',
       { class: 'row end' },
