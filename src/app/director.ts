@@ -4,7 +4,7 @@
  */
 import type { EventKind, GameEvent } from '../game/engine';
 import type { Achievement } from '../game/stats';
-import type { TableView } from './controller';
+import type { TableView } from './view';
 
 const BEAT_MS: Record<EventKind, number> = {
   round_start: 700,

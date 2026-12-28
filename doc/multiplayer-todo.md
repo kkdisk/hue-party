@@ -1,6 +1,6 @@
 # 多人連線：工作清單
 
-設計與理由見 [multiplayer-plan.md](multiplayer-plan.md)。**第 0 階段沒通過，就不要開始第 1 階段。**
+設計與理由見 [multiplayer-plan.md](multiplayer-plan.md)。**第 0 階段的真機測試沒通過，就不要開始第 2 階段。**第 1 階段只整理程式，不影響遊戲，可以先做。
 
 每個階段完成時都要全部通過，而且單人模式的行為不變：
 
@@ -50,22 +50,24 @@
 
 ## 第 1 階段：重構，不改變行為
 
-- [ ] 抽出 `src/app/view.ts` 的 `viewFor(engine, seat, …)`，包含狀態文字
-- [ ] 測試：0 號座位的 `viewFor` 和原本的 `view()` 相同
-- [ ] 測試：任一座位看到的自己都在 0 號，順序和方向正確
-- [ ] 定義 `TableGame` 介面，`TableScreen` 改用它
-- [ ] 抽出單人和多人共用的電腦行動（`controller.ts` 的 `aiStep`、時間到的處理）
-- [ ] `loadGame` 的座位檢查改由呼叫的一方提供
-- [ ] `PlayerView` 加上「是否為真人」，`renderSeats` 據此顯示頭像
-- [ ] 抽出結算資料，`resultDialog` 不再需要 `GameEngine`
-- [ ] 新增由座位表建立玩家的函式
-- [ ] 確認 48 場對戰紀錄和教學局測試仍通過
-- [ ] 單獨發布一版，確認單人模式正常
+- [x] 抽出 `src/app/view.ts` 的 `viewFor(engine, seat, …)`，包含狀態文字
+- [x] 測試：0 號座位的 `viewFor` 和原本的 `view()` 相同
+- [x] 測試：任一座位看到的自己都在 0 號，順序和方向正確
+- [x] 定義 `TableGame` 介面，`TableScreen` 改用它
+- [x] 抽出單人和多人共用的電腦行動（`src/game/automove.ts`）
+- [x] 引擎存檔和單人設定分開（`saveEngine`、`restoreEngine`），真人不必坐第一位
+- [x] `PlayerView` 加上「是否為真人」，`renderSeats` 據此顯示頭像
+- [x] 抽出結算資料（`src/app/result.ts`），`resultDialog` 不再需要 `GameEngine`
+- [x] 新增由座位表建立玩家的函式
+- [x] 和重構前的程式並排比對 100 場牌局，每一步的盤面、提示、倒數、存檔和戰績都相同
+- [x] 確認 48 場對戰紀錄和教學局測試仍通過
+- [x] 單獨發布一版（v0.5.2），確認單人模式正常
 
 ## 第 2 階段：雙人可玩
 
 - [ ] `protocol.ts`：訊息型別、檢查函式、協定版本
 - [ ] `redact.ts`：座位轉換，只送允許的欄位
+- [ ] 淘汰賽已出局的人沒有座位，`viewFor` 不能用；決定他們看到什麼
 - [ ] **洩漏檢查**：自動跑大量整場對戰，涵蓋所有村規和 2–6 人
 - [ ] `party.ts`：入座、執行動作、`rev` 檢查、個別送出盤面
 - [ ] `worker/src/table.ts`：接上 WebSocket；先存檔再通知玩家

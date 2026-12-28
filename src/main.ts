@@ -1,5 +1,6 @@
 import './style.css';
 import { GameController } from './app/controller';
+import { isVictory, resultFor } from './app/result';
 import {
   loadMatch,
   loadSettings,
@@ -211,12 +212,13 @@ career.game.onStatsChanged = () => {
 };
 career.game.onRoundOver = () => {
   const engine = career.game.engine!;
-  const over = engine.phase === 'game_over';
+  const summary = resultFor(engine, engine.roster[0]);
+  const { over } = summary;
   const close = () => {
     result?.close();
     result = null;
   };
-  result = resultDialog(engine, gainsBetween(mark, stats), stats.winStreak, {
+  result = resultDialog(summary, gainsBetween(mark, stats), stats.winStreak, {
     next: () => {
       close();
       if (over && settings.introRules) setup();
@@ -238,8 +240,7 @@ career.game.onRoundOver = () => {
     },
     worn: (c) => equipped(c.kind, settings[lookKey(c)], stats) === c.id,
   });
-  const won = engine.players[engine.roundWinner!].isHuman || (over && engine.placements()[0].isHuman);
-  if (won && !settings.reducedMotion) result.el.append(confetti());
+  if (isVictory(summary) && !settings.reducedMotion) result.el.append(confetti());
 };
 
 addEventListener('keydown', (ev) => {

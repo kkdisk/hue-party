@@ -2,7 +2,7 @@
 
 讓 2–6 個人用各自的手機、平板或電腦玩同一局，空位由電腦補。工作清單見 [multiplayer-todo.md](multiplayer-todo.md)。
 
-- 狀態：第 0 階段的中繼站和測試頁已上線，**真機測試進行中**
+- 狀態：第 0 階段的中繼站和測試頁已上線，**真機測試進行中**；第 1 階段的重構已完成
 - 更新日期：2026-12-28（遊戲版本 v0.5.1）
 
 ## 1. 結論
@@ -104,7 +104,6 @@
 
 | 檔案 | 內容 |
 |---|---|
-| `src/app/view.ts` | `viewFor(engine, seat, …)`：從 `controller.ts` 的 `view()`、`statusText()` 抽出的純函式 |
 | `src/net/protocol.ts` | 訊息型別、檢查外部資料、協定版本 |
 | `src/net/redact.ts` | 座位轉換，並去除不該讓對方看到的資料 |
 | `src/net/party.ts` | 房間流程：座位、核准、執行動作、電腦行動、代打。不直接使用 Cloudflare 的功能，方便測試 |
@@ -112,16 +111,18 @@
 | `src/net/remote.ts` | `RemoteGame`：玩家端，提供牌桌需要的操作 |
 | `src/ui/party.ts` | 開房、QR code、等候室、核准加入、連線狀態 |
 
-### 現有程式要調整的地方
+### 已完成的重構（第 1 階段）
 
-| 位置 | 現況 | 調整 |
-|---|---|---|
-| `controller.ts` | `HUMAN = 0` 寫死；電腦行動也在裡面 | 盤面改用 `viewFor`；抽出單人和多人共用的電腦行動 |
-| `table.ts` | 直接依賴 `GameController` | 改依賴 `TableGame` 介面，只含牌桌實際用到的方法 |
-| `table.ts` `renderSeats` | 以暱稱當座位的鍵值，頭像一律當電腦處理 | 暱稱不能重複，也不能和電腦角色同名；盤面加上「是否為真人」 |
-| `config.ts` `buildPlayers` | 只有一位真人 | 新增由座位表建立玩家的函式 |
-| `save.ts` `loadGame` | 要求 `players[0]` 是真人 | 座位檢查改由呼叫的一方提供 |
-| `screens.ts` `resultDialog` | 需要完整的 `GameEngine` | 抽出結算資料，玩家端只靠資料就能顯示 |
+| 檔案 | 內容 |
+|---|---|
+| `src/app/view.ts` | `viewFor(engine, seat, …)`：任何座位看到的盤面，自己固定是 0 號 |
+| `src/app/table-game.ts` | `TableGame`：牌桌需要的操作。`GameController` 是單人版，`RemoteGame` 會是多人版 |
+| `src/app/result.ts` | `resultFor(engine, player)`：結算資料，出局的人也能用 |
+| `src/game/automove.ts` | `autoMove`：電腦行動一步，單人、補位和代打共用；`safeMove`：時間到時的合法動作 |
+| `src/game/save.ts` | `saveEngine`、`restoreEngine`：只存引擎，不綁單人設定 |
+| `src/game/config.ts` | `seatPlayers`：由座位表建立玩家，可以有多位真人 |
+
+牌桌仍以暱稱當座位的鍵值，所以多人局的暱稱不能重複，也不能和電腦角色同名。
 
 `engine.ts` 的淘汰賽規則是「沒有真人留在場上就結束」，多人時依然適用，不必改。
 
@@ -253,7 +254,7 @@ CI 只用本機模擬環境，**不連正式的 Worker**。
 
 | 階段 | 成果 | 進入下一階段的條件 |
 |---|---|---|
-| 0. 連線測試 | Worker 和測試頁上線，完成真機測試 | 見下方 |
+| 0. 連線測試 | Worker 和測試頁上線，完成真機測試 | 見下方；通過才開始第 2 階段 |
 | 1. 重構 | 單人模式行為不變，座位不再寫死 | 現有測試全數通過 |
 | 2. 雙人可玩 | 兩位真人能打完一局 | 洩漏檢查通過 |
 | 3. 完整房間 | 2–6 人、電腦補位、斷線接回、代打 | 真機 4 人連續玩 3 局沒有卡住 |
@@ -269,7 +270,7 @@ CI 只用本機模擬環境，**不連正式的 Worker**。
 
 | 結果 | 決定 |
 |---|---|
-| 通過 | 進入第 1 階段 |
+| 通過 | 進入第 2 階段 |
 | 測試頁顯示「連不到中繼站」 | 可能是 `workers.dev` 被擋。請學校開放，或改用自己的網域再測；仍不行就用手機熱點 |
 | 測試頁顯示「即時連線接不通」 | 可能是 WebSocket 被擋。請學校開放，或用手機熱點 |
 | 只有鎖屏接回沒通過 | 先修正重連，再測一次 |

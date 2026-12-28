@@ -1,4 +1,5 @@
 /** 主選單、開局設定與各種面板。 */
+import type { ResultRow, RoundResult } from '../app/result';
 import { ANIM_SPEEDS, type Settings } from '../app/storage';
 import { PROFILES } from '../game/ai';
 import { type Color, makeCard, type Rank } from '../game/cards';
@@ -13,7 +14,6 @@ import {
   sanitizeConfig,
   TARGETS,
 } from '../game/config';
-import type { GameEngine, Player } from '../game/engine';
 import {
   COSMETICS,
   type Cosmetic,
@@ -637,39 +637,35 @@ function gainsPanel({ xp, before, after, unlocks }: Gains, looks: Looks): HTMLEl
 }
 
 export function resultDialog(
-  e: GameEngine,
+  { over, scored, points, ranking }: RoundResult,
   gains: Gains,
   winStreak: number,
   a: { next: () => void; menu: () => void } & Looks,
 ): DialogHandle {
-  const over = e.phase === 'game_over';
-  const single = e.rules.targetScore === 0;
-  const winner = e.players[e.roundWinner!];
-  const out = e.pendingElimination === null ? null : e.players[e.pendingElimination];
-  const ranking = e.placements();
+  const winner = ranking.find((p) => p.won)!;
   const champion = ranking[0];
-  const human = ranking.findIndex((p) => p.isHuman) + 1;
-  let title = winner.isHuman ? '🎉 你贏了這一局！' : `${winner.name} 贏了這一局`;
+  const place = ranking.findIndex((p) => p.isMe);
+  let title = winner.isMe ? '🎉 你贏了這一局！' : `${winner.name} 贏了這一局`;
   if (over) {
-    if (champion.isHuman) title = winStreak > 1 ? `🏆 奪冠！🔥 ${winStreak} 連勝` : '🏆 恭喜奪冠！';
-    else title = out?.isHuman ? `💥 你出局了，第 ${human} 名` : `🏁 ${champion.name} 奪冠`;
+    if (champion.isMe) title = winStreak > 1 ? `🏆 奪冠！🔥 ${winStreak} 連勝` : '🏆 恭喜奪冠！';
+    else title = ranking[place].leaving ? `💥 你出局了，第 ${place + 1} 名` : `🏁 ${champion.name} 奪冠`;
   }
-  const row = (p: Player, i: number) =>
+  const row = (p: ResultRow, i: number) =>
     h(
       'li',
-      { class: `${p.isHuman ? 'me' : ''}${p === out || e.eliminated.includes(p) ? ' out' : ''}` },
+      { class: `${p.isMe ? 'me' : ''}${p.out ? ' out' : ''}` },
       span('place', String(i + 1)),
       avatarEl(p, 'mini'),
       span('name', p.name),
-      span('gain', p === out ? '出局' : p === winner && !single ? `+${e.lastRoundPoints}` : ''),
-      span('total', !single ? `${p.score} 分` : p === winner ? '出完了！' : `剩 ${p.hand.length} 張`),
+      span('gain', p.leaving ? '出局' : p.won && scored ? `+${points}` : ''),
+      span('total', scored ? `${p.score} 分` : p.won ? '出完了！' : `剩 ${p.cardCount} 張`),
     );
   return openDialog(
     { title, class: 'result' },
     h(
       'p',
       { class: 'note' },
-      single ? `${winner.name} 最先出完手牌。` : `${winner.name} 出完手牌，拿下 ${e.lastRoundPoints} 分。`,
+      scored ? `${winner.name} 出完手牌，拿下 ${points} 分。` : `${winner.name} 最先出完手牌。`,
     ),
     h('ol', { class: 'ranking' }, ...ranking.map(row)),
     gainsPanel(gains, a),

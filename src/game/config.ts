@@ -116,14 +116,22 @@ export function matchingPreset(cfg: Pick<GameConfig, RuleKey>): RulePresetId | n
   return hit?.id ?? null;
 }
 
+export interface Seat {
+  name: string;
+  /** 電腦的難度；null 是真人。 */
+  ai: Difficulty | null;
+}
+
+/** 依座位表建立玩家，可以有多位真人。 */
+export const seatPlayers = (seats: readonly Seat[]): Player[] =>
+  seats.map(({ name, ai }) => new Player(name, ai === null, ai ?? undefined));
+
 export function buildPlayers(cfg: GameConfig): Player[] {
-  const players = [new Player(cfg.name, true)];
-  for (let i = 0; i < cfg.aiCount; i++) {
-    players.push(
-      new Player(OPPONENTS[i].name, false, cfg.difficulty === 'mixed' ? CYCLE[i % 3] : cfg.difficulty),
-    );
-  }
-  return players;
+  const rivals = OPPONENTS.slice(0, cfg.aiCount).map(({ name }, i) => ({
+    name,
+    ai: cfg.difficulty === 'mixed' ? CYCLE[i % 3] : cfg.difficulty,
+  }));
+  return seatPlayers([{ name: cfg.name, ai: null }, ...rivals]);
 }
 
 export function buildRules(cfg: GameConfig): Partial<Rules> {

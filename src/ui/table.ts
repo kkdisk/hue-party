@@ -1,13 +1,8 @@
 /** 牌桌畫面：把 TableView 畫出來，並依演出步驟播放飛牌、橫幅與台詞。 */
-import {
-  type GameController,
-  HUMAN,
-  type PlayerView,
-  type TableView,
-  type TurnClock,
-} from '../app/controller';
 import { type Beat, MAX_BURST } from '../app/director';
 import type { Settings } from '../app/storage';
+import type { TableGame, TurnClock } from '../app/table-game';
+import { ME, type PlayerView, type TableView } from '../app/view';
 import { PROFILES } from '../game/ai';
 import {
   type Card,
@@ -86,7 +81,7 @@ export class TableScreen {
   private lastPointerType = '';
 
   constructor(
-    private readonly game: GameController,
+    private readonly game: TableGame,
     private readonly settings: Settings,
     private readonly sound: Sound,
     private readonly actions: { pause: () => void; saveSettings: () => void },
@@ -186,7 +181,7 @@ export class TableScreen {
   // ---------------------------------------------------------------- 盤面
   private commit(v: TableView): void {
     this.view = v;
-    const me = v.players[HUMAN];
+    const me = v.players[ME];
     this.el.classList.toggle('tutorial', v.tutorial !== null);
     this.title.textContent = v.tutorial
       ? `📖 教學 ${v.tutorial.step} / ${v.tutorial.total}`
@@ -251,8 +246,13 @@ export class TableScreen {
         seat = { el: h('div'), count: span('count'), score: span('score'), quip: span('quip'), catchBtn };
         const level = span(`level ${p.difficulty}`, PROFILES[p.difficulty].label);
         seat.el.append(
-          h('div', { class: 'face' }, avatarEl({ name: p.name, isHuman: false }), seat.count),
-          h('div', { class: 'who' }, span('name', p.name), h('div', { class: 'meta' }, level, seat.score)),
+          h('div', { class: 'face' }, avatarEl(p), seat.count),
+          h(
+            'div',
+            { class: 'who' },
+            span('name', p.name),
+            h('div', { class: 'meta' }, !p.isHuman && level, seat.score),
+          ),
           catchBtn,
           seat.quip,
         );
@@ -362,7 +362,7 @@ export class TableScreen {
     const each = burst > 1 ? flightMs * 0.6 : flightMs;
     const gap = burst > 1 ? (flightMs - each) / (burst - 1) : 0;
     this.sound.playEvent(ev, {
-      human: HUMAN,
+      human: ME,
       players: this.view?.players.length ?? 2,
       combo: comboCount,
       land: this.motion ? flightMs / 1000 : 0,
@@ -374,13 +374,13 @@ export class TableScreen {
     else if (ev.toast) this.showBanner(ev.toast, DANGER.has(ev.kind));
 
     const cue = quipCue(ev);
-    if (cue && cue.speaker !== HUMAN) {
+    if (cue && cue.speaker !== ME) {
       const quip = pickQuip(this.view?.players[cue.speaker]?.name ?? '', cue.kind, this.rng);
       if (quip) this.say(cue.speaker, quip);
     }
 
     if ((ev.kind === 'play' || ev.kind === 'jump_in') && ev.card) {
-      const mine = ev.player === HUMAN ? this.cards.get(ev.card.uid) : undefined;
+      const mine = ev.player === ME ? this.cards.get(ev.card.uid) : undefined;
       const from = mine ?? this.anchor(ev.player);
       this.fly(ev.card, from, this.discard, flightMs, 0, true);
       if (this.motion) {
@@ -394,7 +394,7 @@ export class TableScreen {
       }
     } else if (ev.kind === 'draw' || ev.kind === 'penalty' || ev.kind === 'caught') {
       const who = ev.target ?? ev.player;
-      const mine = who === HUMAN && ev.card ? this.cards.get(ev.card.uid) : undefined;
+      const mine = who === ME && ev.card ? this.cards.get(ev.card.uid) : undefined;
       for (let i = 0; i < burst; i++) {
         const last = i === burst - 1;
         this.fly(last && mine ? ev.card : null, this.deck, mine ?? this.anchor(who), each, i * gap);
@@ -428,7 +428,7 @@ export class TableScreen {
   }
 
   private anchor(index: number | null): Element {
-    if (index === null || index === HUMAN) return this.hand;
+    if (index === null || index === ME) return this.hand;
     return this.seatOf(index)?.el ?? this.seatsEl;
   }
 
