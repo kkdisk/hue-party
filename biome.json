@@ -1,6 +1,6 @@
 {
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
-  "files": { "includes": ["src/**", "tests/**", "scripts/**", "vite.config.ts", "!tests/fixtures"] },
+  "files": { "includes": ["src/**", "tests/**", "scripts/**", "worker/src/**", "worker/test/**", "vite.config.ts", "!tests/fixtures"] },
   "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 110 },
   "javascript": { "formatter": { "quoteStyle": "single" } },
   "linter": {

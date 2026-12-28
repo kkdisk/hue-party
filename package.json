@@ -11,8 +11,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host 127.0.0.1 --port 4173 --strictPort",
     "typecheck": "tsc --noEmit",
-    "lint": "biome check src tests scripts vite.config.ts",
-    "format": "biome check --write src tests scripts vite.config.ts",
+    "lint": "biome check src tests scripts worker/src worker/test vite.config.ts",
+    "format": "biome check --write src tests scripts worker/src worker/test vite.config.ts",
     "test": "vitest run",
     "test:browser": "node scripts/browser-smoke.mjs"
   },
@@ -23,5 +23,8 @@
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
     "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "qrcode-generator": "2.0.4"
   }
 }

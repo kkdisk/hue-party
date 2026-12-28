@@ -36,7 +36,20 @@ npm run test:browser -- phone rewards  # 只跑其中幾項
 | `src/app/` | 流程控制、演出佇列、存檔 |
 | `src/ui/` | 畫面、卡牌 SVG、特效、音效（`synth.ts` 是純運算的合成器） |
 | `lab.html`、`src/lab.ts` | 遊戲實驗室（獨立的一頁，題目和情境在 `src/game/referee.ts`、`src/game/thinking.ts`） |
+| `nettest.html`、`src/net/` | 多人連線的測試頁和連線程式（開發中，遊戲還不能連線，見[計畫](doc/multiplayer-plan.md)） |
+| `worker/` | 轉送訊息的 Cloudflare Worker，獨立安裝和部署 |
 | `tests/fixtures/replays.json` | 由原本的 Python 桌面版錄下的 48 場對戰，用來逐步比對規則與經驗值是否一致 |
+
+連線測試頁要搭配本機的 Worker，需要 Node.js 22.19 以上，不用登入 Cloudflare：
+
+```sh
+cd worker
+npm ci
+npm run dev           # 另開一個終端機執行 npm run dev，再打開 http://127.0.0.1:5173/nettest.html
+npm test
+npm run test:browser  # 需要先在根目錄 npm run build
+npx wrangler deploy   # 部署，需要先 npx wrangler login
+```
 
 介面新增中文字後，請重跑 `scripts/subset-fonts.py`，否則新字會用系統字型顯示。
 
@@ -51,6 +64,7 @@ npm run test:browser -- phone rewards  # 只跑其中幾項
 ## 授權與聲明
 
 - 本作為獨立製作，與任何市售卡牌遊戲的廠商或商標無關；牌面為原創設計。
+- QR code 由 [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator)（MIT，Kazuhiko Arase）產生
 - 內嵌字型皆為 SIL OFL 1.1（全文在 `public/licenses/`）：
   - Hue Round TC：[jf open 粉圓](https://github.com/justfont/open-huninn-font) 的子集修改版
   - [Fredoka](https://github.com/hafontia/Fredoka-One) 的子集

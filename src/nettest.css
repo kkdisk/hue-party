@@ -1,0 +1,79 @@
+/* 連線測試頁：共用遊戲實驗室的外觀，這裡只放多出來的部分 */
+#stage,
+#stage section,
+#devices {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+#stage {
+  margin-top: 12px;
+}
+#stage section + section {
+  margin-top: 8px;
+}
+.note {
+  padding: 12px 14px;
+  border: 2.5px solid #1f1a3a;
+  border-radius: 14px;
+  background: #f3f0ff;
+}
+.note ul,
+#stage ol {
+  margin: 0;
+  padding-left: 1.2em;
+}
+.link-state {
+  padding: 10px 14px;
+  border: 2.5px solid #1f1a3a;
+  border-radius: 14px;
+  background: #fff4d1;
+  font-weight: 700;
+}
+.link-state.good {
+  background: #e3f8ec;
+}
+.link-state.bad {
+  background: #ffe8ea;
+}
+.qr {
+  width: min(100%, 300px);
+  margin: 0 auto;
+}
+.device {
+  padding: 10px 14px;
+  border: 2.5px solid #1f1a3a;
+  border-radius: 14px;
+}
+.device ul {
+  margin: 4px 0 0;
+  padding-left: 1.2em;
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.btn.white {
+  background: #fff;
+}
+.btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+select {
+  width: 100%;
+  min-height: 48px;
+  padding: 6px 12px;
+  border: 2.5px solid #1f1a3a;
+  border-radius: 14px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+}
+textarea {
+  width: 100%;
+  min-height: 140px;
+  font: inherit;
+  font-size: 0.9rem;
+}
