@@ -407,6 +407,28 @@ legend {
 .segments input:focus-visible + span {
   outline: 4px solid var(--accent);
 }
+.presets {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.preset {
+  min-height: 44px;
+  padding: 6px 14px;
+}
+.preset.active {
+  background: var(--yellow);
+}
+.preset-custom {
+  padding: 4px 10px;
+  border-radius: 99px;
+  background: var(--paper-alt);
+  color: var(--ink-soft);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
 .toggles {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
@@ -902,6 +924,12 @@ legend {
     translate: 0 -18px;
   }
 }
+/* 選取的牌只有圖案往上浮；上下層順序與可點範圍都不變，否則改點別張牌時會出錯牌 */
+.hand .card.armed svg {
+  pointer-events: none;
+  translate: 0 -18px;
+  filter: drop-shadow(0 0 2px #fff) drop-shadow(0 0 10px #fff36b) drop-shadow(0 3px 0 var(--ink));
+}
 .key {
   position: absolute;
   top: -22px;
@@ -1062,7 +1090,15 @@ legend {
 .hint {
   top: 0;
   background: #fff;
+  text-wrap: pretty;
   transition: opacity 0.15s;
+}
+.hint.coach {
+  max-width: min(460px, 92vw);
+  background: #d6f5e4;
+  box-shadow: 0 4px 0 var(--ink);
+  font-weight: 600;
+  line-height: 1.4;
 }
 .hint.show {
   opacity: 1;

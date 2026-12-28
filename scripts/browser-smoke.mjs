@@ -312,10 +312,15 @@ async function tutorial(name, viewport, touch) {
   await page.clock.runFor(3000);
   const before = await hand();
   await page.reload();
-  await page.getByRole('button', { name: '繼續牌局' }).click();
+  // 一回到牌桌就先暫停，免得對手在比對前就出 +2
+  await page.getByRole('button', { name: '繼續牌局' }).evaluate((el) => {
+    el.click();
+    window.__game.pause();
+  });
   await page.waitForTimeout(400);
   assert.equal(await hand(), before, '重新整理後手牌相同');
   await checkLayout(page, `${name} 接續牌局`);
+  await page.evaluate(() => window.__game.resume());
   await playRound(page, name);
   await page.waitForTimeout(300);
   await page.screenshot({ path: `artifacts/${name}-first-result.png` });
@@ -473,6 +478,308 @@ async function rewards(reduced) {
   await context.close();
 }
 
+/** P1：規則預設包、手機觸控點兩下出牌、進階規則首次短提示。 */
+async function p1() {
+  const { page, errors, context } = await open({ width: 375, height: 667 }, true, {
+    'hue-party:settings:v1': JSON.stringify({ tutorialSeen: true, animSpeed: 2.5, touchConfirm: true }),
+    'hue-party:stats:v1': JSON.stringify({ roundsPlayed: 1 }),
+  });
+
+  // 1. 規則預設包雙向同步
+  await page.getByRole('button', { name: '開始遊戲' }).click();
+  const presetBtn = (label) => page.locator('.presets button', { hasText: label });
+  const ruleChecks = () =>
+    page.locator('.toggles input[type="checkbox"]').evaluateAll((els) => els.map((e) => e.checked));
+  assert.equal(await presetBtn('派對').getAttribute('aria-pressed'), 'true', '預設為派對');
+  assert.equal(await page.locator('.preset-custom').isHidden(), true, '預設不顯示自選');
+  await presetBtn('基本').click();
+  assert.deepEqual(await ruleChecks(), [false, false, false, false, false, false], '基本全關');
+  assert.equal(await presetBtn('基本').getAttribute('aria-pressed'), 'true');
+  await presetBtn('混亂全開').click();
+  assert.deepEqual(await ruleChecks(), [true, true, true, true, true, true], '混亂全開全開');
+  assert.equal(await presetBtn('混亂全開').getAttribute('aria-pressed'), 'true');
+  await page.getByText('同號連出').click();
+  assert.equal(await presetBtn('基本').getAttribute('aria-pressed'), 'false');
+  assert.equal(await presetBtn('派對').getAttribute('aria-pressed'), 'false');
+  assert.equal(await presetBtn('混亂全開').getAttribute('aria-pressed'), 'false');
+  assert.equal(await page.locator('.preset-custom').isVisible(), true, '微調後顯示自選');
+
+  // 切回派對再進牌局
+  await presetBtn('派對').click();
+  await page.getByRole('button', { name: '開始對戰' }).click();
+  await page.clock.runFor(1500);
+
+  const rig = (hands, current = 0, extra = {}) =>
+    page.evaluate(
+      ([hands, current, extra]) => {
+        const g = window.__game;
+        g.pause();
+        g.director.fastForward();
+        const e = g.engine;
+        let uid = 900 + Math.floor(Math.random() * 1e6);
+        const card = ([color, rank]) => ({ color, rank, uid: uid++ });
+        Object.assign(e, {
+          current,
+          direction: 1,
+          pendingDraw: 0,
+          drawnCard: null,
+          comboRank: null,
+          comboSteps: 1,
+          lastVulnerable: null,
+          wd4Suspect: null,
+          wd4Bluffed: false,
+          wd4PrevColor: null,
+          currentColor: 'red',
+          phase: 'playing',
+          ...extra,
+        });
+        e.discard = [card(['red', '5'])];
+        hands.forEach((h, i) => {
+          e.players[i].hand = h.map(card);
+        });
+        e.popEvents();
+        g.director.enqueue([], [], g.view());
+      },
+      [hands, current, extra],
+    );
+
+  // 2. 手機觸控點兩下出牌
+  await rig([
+    [
+      ['red', '2'],
+      ['blue', '2'],
+      ['green', '9'],
+    ],
+  ]);
+  const firstUsable = page.locator('.hand .usable').first();
+  await firstUsable.tap();
+  assert.equal(await page.locator('.hand .card').count(), 3, '點第一下不直接出牌');
+  assert.ok(await firstUsable.evaluate((el) => el.classList.contains('armed')), '點第一下選取');
+  assert.equal(await firstUsable.getAttribute('aria-pressed'), 'true');
+  assert.ok((await page.locator('.status').textContent()).includes('再點一次'), '狀態列提示再點一次');
+
+  // 點空白處取消預選
+  await page.locator('.center').tap({ position: { x: 10, y: 10 } });
+  assert.equal(await page.locator('.hand .card.armed').count(), 0, '點空白取消預選');
+  assert.ok(!(await page.locator('.status').textContent()).includes('再點一次'), '取消後狀態列復原');
+
+  // 連點兩下同一張牌成功打出，並觸發首次「同號連出」短提示
+  await firstUsable.tap();
+  await firstUsable.tap();
+  await page.clock.runFor(600);
+  assert.equal(await page.locator('.hand .card').count(), 2, '點兩下成功出牌');
+  assert.ok((await page.locator('.hint.coach.show').textContent()).includes('同號連出'), '首次連出提示');
+  const tipsAfterCombo = await page.evaluate(
+    () => JSON.parse(localStorage.getItem('hue-party:settings:v1')).seenTips,
+  );
+  assert.ok(tipsAfterCombo.includes('combo'), 'seenTips 記錄 combo');
+
+  // 再次連出不重複提示
+  await rig([
+    [
+      ['red', '4'],
+      ['blue', '4'],
+      ['green', '9'],
+    ],
+  ]);
+  await page.evaluate(() => document.querySelector('.hint').classList.remove('show', 'coach'));
+  await page.locator('.hand .usable').first().tap();
+  await page.locator('.hand .usable').first().tap();
+  await page.clock.runFor(600);
+  assert.equal(await page.locator('.hint.coach.show').count(), 0, '看過的提示不再彈出');
+
+  // 質疑 +4 短提示
+  await rig(
+    [
+      [
+        ['blue', '1'],
+        ['blue', '2'],
+      ],
+    ],
+    0,
+    { pendingDraw: 4, wd4Suspect: 1, wd4Bluffed: true, wd4PrevColor: 'red', currentColor: 'blue' },
+  );
+  assert.ok((await page.locator('.hint.coach.show').textContent()).includes('質疑 +4'), '首次質疑提示');
+
+  // 關閉「觸控點兩下出牌」後，點一下立刻打出
+  await page.locator('.tools .icon').last().click();
+  await page.locator('dialog.pause').getByRole('button', { name: '設定' }).click();
+  await page.getByText('觸控點兩下出牌').click();
+  await page.locator('dialog.settings').getByRole('button', { name: '關閉' }).click();
+  await page.locator('dialog.pause').getByRole('button', { name: '繼續' }).click();
+  await rig([
+    [
+      ['red', '3'],
+      ['blue', '8'],
+    ],
+  ]);
+  await page.locator('.hand .usable').first().tap();
+  await page.clock.runFor(600);
+  assert.equal(await page.locator('.hand .card').count(), 1, '關閉確認後點一下即出');
+
+  assert.deepEqual(errors, [], 'P1 測試');
+  await context.close();
+}
+
+/** 觸控防誤觸：牌很擠時改點隔壁、牌還在飛時點牌、插隊，以及重新整理後的規則提示。 */
+async function touchPlay(name, viewport) {
+  const { page, errors, context } = await open(viewport, true, {
+    'hue-party:settings:v1': JSON.stringify({ tutorialSeen: true }),
+    'hue-party:stats:v1': JSON.stringify({ roundsPlayed: 1 }),
+  });
+  await page.getByRole('button', { name: '開始遊戲' }).click();
+  await page.getByRole('button', { name: '開始對戰' }).click();
+  await page.clock.runFor(1500);
+  /** 用整副牌裡的牌擺盤面，存檔才還原得了；沒指定的牌留在牌堆。 */
+  const rig = async (hands, extra = {}, top = 'red 5') => {
+    await page.evaluate(
+      ([hands, extra, top]) => {
+        const g = window.__game;
+        g.pause();
+        g.director.fastForward();
+        const e = g.engine;
+        const deck = [...e.players.flatMap((p) => p.hand), ...e.drawPile, ...e.discard];
+        const take = (key) =>
+          deck.splice(
+            deck.findIndex((c) => `${c.color} ${c.rank}` === key),
+            1,
+          )[0];
+        e.discard = [take(top)];
+        e.players.forEach((p, i) => {
+          p.hand = (hands[i] ?? ['yellow 1', 'yellow 2', 'yellow 3']).map(take);
+        });
+        e.drawPile = deck;
+        Object.assign(e, {
+          current: 0,
+          direction: 1,
+          pendingDraw: 0,
+          drawnCard: null,
+          comboRank: null,
+          comboSteps: 1,
+          lastVulnerable: null,
+          wd4Suspect: null,
+          currentColor: 'red',
+          phase: 'playing',
+          ...extra,
+        });
+        e.popEvents();
+        g.director.enqueue([], [], g.view());
+      },
+      [hands, extra, top],
+    );
+    // 等手牌移動到定位才點得準
+    await page.evaluate(() =>
+      Promise.all(
+        document
+          .querySelector('.hand')
+          .getAnimations({ subtree: true })
+          .map((a) => a.finished.catch(() => {})),
+      ),
+    );
+  };
+  const held = () => page.evaluate(() => window.__game.engine.players[0].hand.length);
+
+  // 直向手機：手牌變多就提早分成兩排，每張都露出夠寬
+  const reds = [1, 2, 3, 4, 6, 7, 8, 9].flatMap((n) => [`red ${n}`, `red ${n}`]);
+  reds.push('red skip', 'red skip', 'red reverse', 'red reverse');
+  if (viewport.height > viewport.width)
+    for (let n = 2; n <= 12; n++) {
+      await rig([reds.slice(0, n)]);
+      const strip = await page.evaluate(() => {
+        const [a, b] = [...document.querySelectorAll('.hand .card')].map(
+          (el) => new DOMMatrix(el.style.transform).e,
+        );
+        return b - a;
+      });
+      assert.ok(strip >= 40, `${name} ${n} 張：露出 ${Math.round(strip)}px`);
+    }
+
+  // 預設點一下就出；打開「點兩下出牌」後才需要確認
+  await rig([reds.slice(0, 7)]);
+  await page.locator('.hand .card').last().tap();
+  assert.equal(await held(), 6, '預設點一下就出');
+  await page.keyboard.press('Escape');
+  await page.locator('dialog.pause').getByRole('button', { name: '設定' }).click();
+  await page.getByText('觸控點兩下出牌').click();
+  await page.locator('dialog.settings').getByRole('button', { name: '關閉' }).click();
+  await page.locator('dialog.pause').getByRole('button', { name: '繼續' }).click();
+  for (const n of [7, 10, 14, 20]) {
+    await rig([reds.slice(0, n)]);
+    // 每張牌露出部分的中央；要在選取之前量，玩家看到的就是這個位置
+    const spots = await page.evaluate(() =>
+      [...document.querySelectorAll('.hand .card')].map((el) => {
+        const r = el.getBoundingClientRect();
+        const pts = [];
+        for (let x = r.left + 1; x < r.right; x += 2)
+          for (let y = r.top + 2; y < r.bottom; y += 4)
+            if (document.elementFromPoint(x, y)?.closest('.card') === el) pts.push([x, y]);
+        const mid = [0, 1].map((k) => pts.reduce((sum, p) => sum + p[k], 0) / pts.length);
+        const far = (p) => Math.hypot(p[0] - mid[0], p[1] - mid[1]);
+        return { uid: el.dataset.uid, at: pts.sort((a, b) => far(a) - far(b))[0] };
+      }),
+    );
+    // 從頭依序改點下一張，再從尾巴改點回來
+    for (const spot of [...spots, ...spots.toReversed().slice(1)]) {
+      await page.touchscreen.tap(...spot.at);
+      assert.equal(await held(), n, `${name} ${n} 張：改點別張不會出牌`);
+      assert.equal(
+        await page.locator('.hand .armed').getAttribute('data-uid'),
+        spot.uid,
+        `${name} ${n} 張：選到點的牌`,
+      );
+    }
+    await page.waitForTimeout(200);
+    if (n === 20) await page.screenshot({ path: `artifacts/${name}-armed.png` });
+    await page.touchscreen.tap(...spots[0].at);
+    assert.equal(await held(), n - 1, `${name} ${n} 張：同一位置點兩下出牌`);
+  }
+
+  // 對手的牌還在飛：畫面沒更新，但引擎已經輪到玩家
+  await rig(
+    [
+      ['red 1', 'red 2', 'red 3'],
+      ['red 9', 'blue 1', 'blue 3'],
+    ],
+    { current: 1, direction: -1 },
+  );
+  await page.evaluate(() => {
+    const g = window.__game;
+    g.engine.play(1, g.engine.players[1].hand[0]);
+    g.sync();
+  });
+  assert.ok(await page.evaluate(() => window.__game.director.stale && window.__game.isMyTurn()));
+  await page.locator('.hand .card').first().tap({ force: true });
+  assert.equal(await held(), 3, '牌還在飛時點一下只會選取');
+  assert.equal(await page.locator('.hand .armed').count(), 1, '牌還在飛時也選得到');
+  await page.clock.runFor(600);
+  assert.equal(await page.locator('.hand .armed').count(), 1, '落地後仍是選取狀態');
+
+  // 插隊：點一下就搶出
+  await page.evaluate(() => {
+    window.__game.engine.rules.jumpIn = true;
+  });
+  await rig([['red 5', 'blue 1', 'blue 2']], { current: 1 });
+  await page.locator('.hand .usable').tap();
+  assert.equal(await held(), 2, '插隊點一下就出');
+
+  // 被 +4 攻擊時重新整理：提示要等回到牌桌才出現
+  await rig([['blue 1', 'blue 2']], { pendingDraw: 4, wd4Suspect: 1 }, 'wild wild4');
+  await page.evaluate(() => {
+    window.__game.onStatsChanged();
+    const key = 'hue-party:settings:v1';
+    localStorage.setItem(key, JSON.stringify({ ...JSON.parse(localStorage.getItem(key)), seenTips: [] }));
+  });
+  await page.reload();
+  await page.clock.runFor(6000);
+  const seen = () => page.evaluate(() => JSON.parse(localStorage.getItem('hue-party:settings:v1')).seenTips);
+  assert.deepEqual(await seen(), [], '在主選單不會用掉提示');
+  await page.getByRole('button', { name: '繼續牌局' }).click();
+  assert.ok((await page.locator('.hint.coach.show').textContent()).includes('質疑 +4'), '回到牌桌才提示');
+  assert.deepEqual(await seen(), ['challenge']);
+  assert.deepEqual(errors, [], name);
+  await context.close();
+}
+
 const JOBS = {
   desktop: () =>
     playthrough('desktop', { width: 1280, height: 720 }, false, {
@@ -487,6 +794,10 @@ const JOBS = {
   landscape: () => playthrough('landscape', { width: 844, height: 390 }, true, { mode: 'quick' }),
   tablet: () => playthrough('tablet', { width: 768, height: 1024 }, true, { mode: 'elimination' }),
   interactions,
+  p1,
+  'touch-phone': () => touchPlay('phone', { width: 375, height: 667 }),
+  'touch-phone-small': () => touchPlay('phone-small', { width: 320, height: 568 }),
+  'touch-landscape': () => touchPlay('landscape', { width: 844, height: 390 }),
   'tutorial-desktop': () => tutorial('desktop', { width: 1280, height: 720 }, false),
   'tutorial-phone': () => tutorial('phone', { width: 375, height: 667 }, true),
   'tutorial-phone-small': () => tutorial('phone-small', { width: 320, height: 568 }, true),

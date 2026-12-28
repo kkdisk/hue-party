@@ -6,12 +6,15 @@ import {
   DEFAULT_CONFIG,
   type GameConfig,
   isStarter,
+  matchingPreset,
+  RULE_PRESETS,
   STARTER_CONFIG,
   sanitizeConfig,
 } from '../src/game/config';
 import { Rng } from '../src/game/rng';
 import { saveGame } from '../src/game/save';
 import { emptyStats } from '../src/game/stats';
+import { pickRuleTip, type RuleTipId } from '../src/game/tips';
 import { C, rig } from './helpers';
 
 beforeEach(() => vi.useFakeTimers());
@@ -290,6 +293,8 @@ describe('存檔', () => {
     s.cardBack = 'gold';
     s.tutorialSeen = true;
     s.introRules = true;
+    s.touchConfirm = true;
+    s.seenTips = ['combo', 'challenge'];
     saveSettings(store, s);
     saveStats(store, { ...emptyStats(), xp: 321, gamesWon: 2, unlocked: ['first_win'] });
     expect(loadSettings(store)).toEqual(s);
@@ -373,5 +378,74 @@ describe('存檔', () => {
     expect(loadSettings(store).volume).toBe(0.65);
     expect(loadStats(store)).toEqual(emptyStats());
     expect(sanitizeConfig({ aiCount: 99, target: '500', mode: 'x', name: '  ' })).toEqual(DEFAULT_CONFIG);
+  });
+  test('觸控確認預設關閉，已看提示會去重並過濾非法值', () => {
+    const store = memory({
+      'hue-party:settings:v1': '{"seenTips":["combo","combo","unknown","jumpIn"]}',
+    });
+    const s = loadSettings(store);
+    expect(s.touchConfirm).toBe(false);
+    expect(s.seenTips).toEqual(['combo', 'jumpIn']);
+  });
+});
+
+describe('規則預設包', () => {
+  test('可辨識基本、派對、混亂全開與自選', () => {
+    for (const preset of RULE_PRESETS) {
+      expect(matchingPreset({ ...DEFAULT_CONFIG, ...preset.rules })).toBe(preset.id);
+    }
+    expect(matchingPreset(DEFAULT_CONFIG)).toBe('party');
+    expect(matchingPreset({ ...DEFAULT_CONFIG, jumpIn: true })).toBeNull();
+    expect(matchingPreset({ ...DEFAULT_CONFIG, comboPlay: false })).toBeNull();
+  });
+});
+
+describe('進階規則短提示', () => {
+  const base = () => ({
+    phase: 'playing' as const,
+    tutorial: null,
+    myTurn: true,
+    inCombo: false,
+    pendingDraw: 0,
+    canChallenge: false,
+    sevenZero: false,
+    hand: [C('red', '7'), C('blue', '1')],
+    usable: new Set<number>(),
+  });
+
+  test('教學局與非進行中不觸發', () => {
+    expect(pickRuleTip({ ...base(), tutorial: { step: 1, total: 7 }, inCombo: true }, [])).toBeNull();
+    expect(pickRuleTip({ ...base(), phase: 'round_over', inCombo: true }, [])).toBeNull();
+  });
+
+  test('五種規則情境各只提示一次', () => {
+    const seven = C('red', '7');
+    const scenarios: [RuleTipId, ReturnType<typeof base>][] = [
+      ['challenge', { ...base(), canChallenge: true }],
+      ['stack', { ...base(), pendingDraw: 2, usable: new Set([1]) }],
+      ['combo', { ...base(), inCombo: true }],
+      ['jumpIn', { ...base(), myTurn: false, usable: new Set([1]) }],
+      ['sevenZero', { ...base(), sevenZero: true, hand: [seven], usable: new Set([seven.uid]) }],
+    ];
+    for (const [id, ctx] of scenarios) {
+      expect(pickRuleTip(ctx, [])?.id).toBe(id);
+      expect(pickRuleTip(ctx, [id])).toBeNull();
+    }
+  });
+
+  test('同時可質疑 +4 與疊加時先提示質疑，再提示疊加', () => {
+    const ctx = { ...base(), canChallenge: true, pendingDraw: 4, usable: new Set([1]) };
+    expect(pickRuleTip(ctx, [])?.id).toBe('challenge');
+    expect(pickRuleTip(ctx, ['challenge'])?.id).toBe('stack');
+  });
+
+  test('7-0 僅在規則開啟且非連出／罰抽中觸發', () => {
+    const zero = C('green', '0');
+    const ctx = { ...base(), sevenZero: true, hand: [zero], usable: new Set([zero.uid]) };
+    const seenOthers: RuleTipId[] = ['combo', 'stack'];
+    expect(pickRuleTip({ ...ctx, sevenZero: false }, seenOthers)).toBeNull();
+    expect(pickRuleTip({ ...ctx, inCombo: true }, seenOthers)).toBeNull();
+    expect(pickRuleTip({ ...ctx, pendingDraw: 2 }, seenOthers)).toBeNull();
+    expect(pickRuleTip(ctx, seenOthers)?.id).toBe('sevenZero');
   });
 });

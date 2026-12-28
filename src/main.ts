@@ -90,6 +90,7 @@ function menu(): void {
       resume: live
         ? () => {
             show(career.table.el);
+            career.table.showRuleTip();
             career.game.resume();
           }
         : null,

@@ -9,9 +9,17 @@ import {
 import { type Beat, MAX_BURST } from '../app/director';
 import type { Settings } from '../app/storage';
 import { PROFILES, pickQuip } from '../game/ai';
-import { type Card, COLOR_NAME, PLAYABLE_COLORS, type PlayableColor, sortHand } from '../game/cards';
+import {
+  type Card,
+  COLOR_NAME,
+  cardName,
+  PLAYABLE_COLORS,
+  type PlayableColor,
+  sortHand,
+} from '../game/cards';
 import type { EventKind } from '../game/engine';
 import { Rng } from '../game/rng';
+import { pickRuleTip } from '../game/tips';
 import { cardEl, cardSvg, HEX, MARK } from './card';
 import { button, type DialogHandle, h, openDialog, span } from './dom';
 import { Fx } from './fx';
@@ -20,6 +28,8 @@ import type { Sound } from './sound';
 const AVATAR = ['#ff8a95', '#7fb2f5', '#7edda9', '#ffdd85', '#c9a8ff'];
 const DANGER = new Set<EventKind>(['penalty', 'stack', 'caught', 'eliminated']);
 const LOG_LIMIT = 200;
+/** 每張牌至少露出這麼寬（px）才好點；不夠就分成兩排。 */
+const MIN_STRIP = 40;
 /** 倒數剩幾秒開始滴答；最後三秒音調變高。 */
 const TICK_FROM = 5;
 
@@ -70,6 +80,9 @@ export class TableScreen {
   private clockTimer = 0;
   /** 最近一次滴答時的剩餘秒數。 */
   private lastTick = 0;
+  /** 觸控確認模式下，目前選取、等待再點一次的牌。 */
+  private armedUid: number | null = null;
+  private lastPointerType = '';
 
   constructor(
     private readonly game: GameController,
@@ -132,12 +145,18 @@ export class TableScreen {
     game.onHint = (t) => this.showHint(t);
     game.onClock = (c) => this.showClock(c);
     game.onTimeout = () => this.closeChoice();
+    // 點擊手牌以外的區域時取消觸控預選
+    this.el.addEventListener('pointerdown', (ev) => {
+      if (this.armedUid !== null && !(ev.target instanceof Element && ev.target.closest('.hand .card')))
+        this.disarm();
+    });
     new ResizeObserver(() => this.layoutHand()).observe(this.hand);
     this.syncTools();
   }
 
   /** 開新的一場前清空畫面。 */
   reset(): void {
+    this.disarm();
     this.closeChoice();
     this.view = null;
     this.combo = { player: -1, count: 0 };
@@ -146,12 +165,14 @@ export class TableScreen {
     for (const el of [this.seatsEl, this.hand, this.discard, this.log, this.flights]) el.replaceChildren();
     this.fx.clear();
     this.banner.classList.remove('show');
-    this.hint.classList.remove('show');
+    clearTimeout(this.hintTimer);
+    this.hint.classList.remove('show', 'coach');
     this.showClock(null);
   }
 
   /** 回主選單前收起選擇視窗；牌局保留。 */
   closeForMenu(): void {
+    this.disarm();
     if (!this.choice) return;
     this.closeChoice();
     this.game.cancelPlay();
@@ -191,7 +212,6 @@ export class TableScreen {
     }
     this.ring.classList.toggle('reverse', v.direction < 0);
     this.pending.textContent = v.pendingDraw ? `+${v.pendingDraw}` : '';
-    this.statusText.textContent = v.statusText;
 
     this.drawBtn.disabled = !v.canDraw;
     this.drawBtn.textContent = v.myTurn && v.pendingDraw ? `抽 ${v.pendingDraw} 張` : '抽牌';
@@ -200,7 +220,15 @@ export class TableScreen {
     this.challengeBtn.hidden = !v.canChallenge;
     this.lastBtn.textContent = v.canCatch ? '抓！沒喊' : '最後一張！';
     this.lastBtn.classList.toggle('pulse', v.lastHint || v.canCatch);
+    if (this.armedUid !== null && (v.phase !== 'playing' || !v.usable.has(this.armedUid))) this.disarm();
+    this.renderStatus();
     this.renderHand();
+    this.showRuleTip();
+  }
+
+  private renderStatus(): void {
+    const armed = this.view?.hand.find((c) => c.uid === this.armedUid);
+    this.statusText.textContent = armed ? `再點一次，出${cardName(armed)}` : (this.view?.statusText ?? '');
   }
 
   private renderSeats(players: PlayerView[]): void {
@@ -255,7 +283,10 @@ export class TableScreen {
       if (!el) {
         el = cardEl(card, 'button');
         el.append(span('key'));
-        el.addEventListener('click', () => this.playCard(card.uid));
+        el.addEventListener('pointerdown', (ev) => {
+          this.lastPointerType = ev.pointerType;
+        });
+        el.addEventListener('click', () => this.onCardClick(card.uid));
         this.cards.set(card.uid, el);
       }
       const usable = v.usable.has(card.uid);
@@ -289,7 +320,7 @@ export class TableScreen {
       const lean = Math.sin((((n - 1) / 2) * tiltOf(n) * Math.PI) / 180) * cardH;
       return Math.min(cardW * 0.82, (width - cardW - 2 * lean) / (n - 1));
     };
-    const rows = this.hand.clientHeight > cardH * 1.5 && step(els.length) < 30 ? 2 : 1;
+    const rows = this.hand.clientHeight > cardH * 1.5 && step(els.length) < MIN_STRIP ? 2 : 1;
     const perRow = Math.ceil(els.length / rows);
     els.forEach((el, i) => {
       const row = Math.floor(i / perRow);
@@ -353,7 +384,10 @@ export class TableScreen {
         const color = wild ? '#fff' : HEX[ev.card.color];
         this.fx.burst(this.discard, color, wild ? 20 : 12, 650 / this.settings.animSpeed, flightMs);
       }
-      if (mine) mine.style.visibility = 'hidden'; // 落地後盤面更新時整張移除
+      if (mine) {
+        mine.style.visibility = 'hidden'; // 落地後盤面更新時整張移除
+        delete mine.dataset.shortcut;
+      }
     } else if (ev.kind === 'draw' || ev.kind === 'penalty' || ev.kind === 'caught') {
       const who = ev.target ?? ev.player;
       const mine = who === HUMAN && ev.card ? this.cards.get(ev.card.uid) : undefined;
@@ -453,9 +487,26 @@ export class TableScreen {
   showHint(text: string): void {
     this.sound.play('deny');
     this.hint.textContent = text;
+    this.hint.classList.remove('coach');
     this.hint.classList.add('show');
     clearTimeout(this.hintTimer);
     this.hintTimer = window.setTimeout(() => this.hint.classList.remove('show'), 2200);
+  }
+
+  /** 第一次遇到進階規則時提示一次；牌桌不在畫面上（例如在主選單還原存檔）就先不提示。 */
+  showRuleTip(): void {
+    const tip = this.view && this.el.isConnected && pickRuleTip(this.view, this.settings.seenTips);
+    if (!tip) return;
+    this.settings.seenTips.push(tip.id);
+    this.actions.saveSettings();
+    this.showCoachTip(tip.text);
+  }
+
+  private showCoachTip(text: string): void {
+    this.hint.textContent = text;
+    this.hint.classList.add('coach', 'show');
+    clearTimeout(this.hintTimer);
+    this.hintTimer = window.setTimeout(() => this.hint.classList.remove('show', 'coach'), 4800);
   }
 
   private showClock(c: TurnClock | null): void {
@@ -488,6 +539,48 @@ export class TableScreen {
   }
 
   // ---------------------------------------------------------------- 操作
+  private onCardClick(uid: number): void {
+    const touch = this.lastPointerType === 'touch';
+    this.lastPointerType = '';
+    if (this.choice) return;
+    // 用最新狀態判斷：牌還在飛時畫面是舊的。插隊要搶快，維持點一下就出
+    const now = this.game.view();
+    if (this.settings.touchConfirm && touch && now?.myTurn && now.usable.has(uid)) {
+      if (this.armedUid === uid) {
+        this.disarm();
+        this.playCard(uid);
+      } else {
+        this.arm(uid);
+      }
+      return;
+    }
+    this.disarm();
+    this.playCard(uid);
+  }
+
+  private arm(uid: number): void {
+    this.armedUid = uid;
+    for (const [id, el] of this.cards) {
+      const selected = id === uid;
+      el.classList.toggle('armed', selected);
+      if (selected) el.setAttribute('aria-pressed', 'true');
+      else el.removeAttribute('aria-pressed');
+    }
+    this.renderStatus();
+    this.sound.play('button');
+  }
+
+  private disarm(): void {
+    if (this.armedUid === null) return;
+    const prev = this.cards.get(this.armedUid);
+    this.armedUid = null;
+    if (prev) {
+      prev.classList.remove('armed');
+      prev.removeAttribute('aria-pressed');
+    }
+    this.renderStatus();
+  }
+
   private playCard(uid: number): void {
     if (this.choice) return;
     const req = this.game.preparePlay(uid);
@@ -549,12 +642,14 @@ export class TableScreen {
   }
 
   private closeChoice(): void {
+    this.disarm();
     this.choice?.close();
     this.choice = null;
   }
 
   syncTools(): void {
     const { muted, sortMode, colorBlind } = this.settings;
+    if (!this.settings.touchConfirm) this.disarm();
     this.deck.innerHTML = cardSvg(null); // 牌背可能換過
     this.muteBtn.textContent = muted ? '🔇' : '🔊';
     this.muteBtn.setAttribute('aria-label', muted ? '開啟音效 (M)' : '靜音 (M)');
@@ -575,6 +670,7 @@ export class TableScreen {
   }
 
   private toggleSort(): void {
+    this.disarm();
     this.settings.sortMode = this.settings.sortMode === 'color' ? 'rank' : 'color';
     this.syncTools();
     this.actions.saveSettings();
@@ -590,6 +686,7 @@ export class TableScreen {
   handleKey(key: string): boolean {
     const v = this.view;
     if (!v) return false;
+    this.disarm();
     if (/^[1-9]$/.test(key)) {
       this.hand.querySelector<HTMLElement>(`[data-shortcut="${key}"]`)?.click();
       return true;

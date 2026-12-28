@@ -1,7 +1,17 @@
 /** 主選單、開局設定與各種面板。 */
 import { ANIM_SPEEDS, type Settings } from '../app/storage';
 import { PROFILES } from '../game/ai';
-import { buildPlayers, type GameConfig, sanitizeConfig, TARGETS } from '../game/config';
+import {
+  buildPlayers,
+  type GameConfig,
+  matchingPreset,
+  RULE_KEYS,
+  RULE_PRESETS,
+  type RuleFlags,
+  type RuleKey,
+  sanitizeConfig,
+  TARGETS,
+} from '../game/config';
 import type { GameEngine, Player } from '../game/engine';
 import {
   COSMETICS,
@@ -167,6 +177,48 @@ export function setupScreen(
       cfg[key] = v;
       refresh();
     };
+  const ruleInputs = new Map<RuleKey, HTMLInputElement>();
+  const presetBtns = new Map<string, HTMLButtonElement>();
+  const customBadge = span('preset-custom', '自選');
+  const syncPresets = () => {
+    const matched = matchingPreset(cfg);
+    for (const [id, btn] of presetBtns) {
+      const active = id === matched;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    }
+    customBadge.hidden = matched !== null;
+  };
+  const applyPreset = (rules: Readonly<RuleFlags>) => {
+    for (const key of RULE_KEYS) {
+      cfg[key] = rules[key];
+      const input = ruleInputs.get(key);
+      if (input) input.checked = rules[key];
+    }
+    syncPresets();
+  };
+  const ruleToggles = RULES.map(([key, t, d]) => {
+    const label = toggle(t, d, cfg[key], (v) => {
+      cfg[key] = v;
+      syncPresets();
+    });
+    ruleInputs.set(key, label.querySelector('input')!);
+    return label;
+  });
+  const presetRow = h(
+    'div',
+    { class: 'presets', role: 'group', 'aria-label': '規則組合' },
+    ...RULE_PRESETS.map((p) => {
+      const btn = button(p.label, 'white', () => applyPreset(p.rules), {
+        class: 'preset',
+        'aria-pressed': 'false',
+      });
+      presetBtns.set(p.id, btn);
+      return btn;
+    }),
+    customBadge,
+  );
+  syncPresets();
   refresh();
   return h(
     'main',
@@ -218,7 +270,8 @@ export function setupScreen(
         'fieldset',
         {},
         h('legend', {}, '牌桌規則'),
-        h('div', { class: 'toggles' }, ...RULES.map(([key, t, d]) => toggle(t, d, cfg[key], set(key)))),
+        presetRow,
+        h('div', { class: 'toggles' }, ...ruleToggles),
       ),
       h(
         'div',
@@ -271,6 +324,9 @@ export function settingsDialog(s: Settings, changed: () => void): void {
     ),
     toggle('🍃 減少動態效果', '不播放飛牌、粒子、彩帶、震動與旋轉', s.reducedMotion, (v) =>
       update(() => (s.reducedMotion = v))(),
+    ),
+    toggle('👆 觸控點兩下出牌', '常點錯時可以打開：點一下先選牌，再點一次才出牌', s.touchConfirm, (v) =>
+      update(() => (s.touchConfirm = v))(),
     ),
   );
 }

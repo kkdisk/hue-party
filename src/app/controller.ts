@@ -45,6 +45,7 @@ export interface TableView {
   canDraw: boolean;
   canPass: boolean;
   canChallenge: boolean;
+  sevenZero: boolean;
   /** 該喊「最後一張」了。 */
   lastHint: boolean;
   /** 有對手忘記喊，可以抓。 */
@@ -403,6 +404,7 @@ export class GameController {
       canDraw: myTurn && !e.drawnCard && !inCombo && (!script || script.wantsDraw),
       canPass: myTurn && (e.drawnCard !== null || inCombo),
       canChallenge: e.canChallenge(HUMAN),
+      sevenZero: e.rules.sevenZero,
       lastHint:
         (myTurn && me.hand.length === 2 && !me.saidLast && legal.length > 0) ||
         (playing && e.lastVulnerable === HUMAN),

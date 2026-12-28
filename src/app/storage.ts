@@ -4,6 +4,7 @@ import { DEFAULT_CONFIG, type GameConfig, sanitizeConfig } from '../game/config'
 import type { Progress } from '../game/progression';
 import { loadGame, type SavedGame } from '../game/save';
 import { ACHIEVEMENTS, type CareerStats, emptyStats } from '../game/stats';
+import { RULE_TIP_IDS, type RuleTipId } from '../game/tips';
 
 const SETTINGS_KEY = 'hue-party:settings:v1';
 const GAME_KEY = 'hue-party:game:v1';
@@ -23,6 +24,10 @@ export interface Settings {
   tutorialSeen: boolean;
   /** 第一場用了基本規則，下次開局要介紹進階玩法。 */
   introRules: boolean;
+  /** 給容易點錯的人用，預設關閉：觸控時點一下先選取，再點一次才出牌。 */
+  touchConfirm: boolean;
+  /** 已看過的進階規則短提示。 */
+  seenTips: RuleTipId[];
   lastConfig: GameConfig;
 }
 
@@ -74,6 +79,10 @@ export function loadSettings(store: KeyValueStore, prefersReducedMotion = false)
     tableTheme: text('tableTheme'),
     tutorialSeen: bool('tutorialSeen', false),
     introRules: bool('introRules', false),
+    touchConfirm: bool('touchConfirm', false),
+    seenTips: Array.isArray(raw.seenTips)
+      ? RULE_TIP_IDS.filter((id) => (raw.seenTips as unknown[]).includes(id))
+      : [],
     lastConfig: raw.lastConfig ? sanitizeConfig(raw.lastConfig) : { ...DEFAULT_CONFIG },
   };
 }

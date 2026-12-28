@@ -5,6 +5,16 @@ export const AI_NAMES = ['小辣椒', '咕嚕獸', '閃電兔', '阿土伯', 'Bo
 export const TARGETS = [200, 350, 500, 750] as const;
 export const MODES = ['single', 'classic', 'quick', 'elimination'] as const;
 export const DIFFICULTIES = ['mixed', 'easy', 'normal', 'hard'] as const;
+export const RULE_KEYS = [
+  'comboPlay',
+  'stacking',
+  'challengeDrawFour',
+  'sevenZero',
+  'jumpIn',
+  'drawToMatch',
+] as const;
+export type RuleKey = (typeof RULE_KEYS)[number];
+export type RuleFlags = Record<RuleKey, boolean>;
 export type Mode = (typeof MODES)[number];
 export const QUICK_TURN_MS = 12_000;
 const CYCLE: Difficulty[] = ['easy', 'normal', 'hard'];
@@ -53,6 +63,59 @@ export const isStarter = (cfg: GameConfig): boolean =>
     (key) => key === 'name' || cfg[key] === STARTER_CONFIG[key],
   );
 
+export interface RulePreset {
+  readonly id: 'basic' | 'party' | 'chaos';
+  readonly label: string;
+  readonly rules: Readonly<RuleFlags>;
+}
+
+export const RULE_PRESETS: readonly RulePreset[] = [
+  {
+    id: 'basic',
+    label: '🌱 基本',
+    rules: {
+      comboPlay: false,
+      stacking: false,
+      challengeDrawFour: false,
+      sevenZero: false,
+      jumpIn: false,
+      drawToMatch: false,
+    },
+  },
+  {
+    id: 'party',
+    label: '🔥 派對',
+    rules: {
+      comboPlay: true,
+      stacking: true,
+      challengeDrawFour: true,
+      sevenZero: false,
+      jumpIn: false,
+      drawToMatch: false,
+    },
+  },
+  {
+    id: 'chaos',
+    label: '🤯 混亂全開',
+    rules: {
+      comboPlay: true,
+      stacking: true,
+      challengeDrawFour: true,
+      sevenZero: true,
+      jumpIn: true,
+      drawToMatch: true,
+    },
+  },
+];
+
+export type RulePresetId = (typeof RULE_PRESETS)[number]['id'];
+
+/** 判斷目前規則是否完全符合某組預設包；不符合回傳 null（自選）。 */
+export function matchingPreset(cfg: Pick<GameConfig, RuleKey>): RulePresetId | null {
+  const hit = RULE_PRESETS.find((p) => RULE_KEYS.every((k) => cfg[k] === p.rules[k]));
+  return hit?.id ?? null;
+}
+
 export function buildPlayers(cfg: GameConfig): Player[] {
   const players = [new Player(cfg.name, true)];
   for (let i = 0; i < cfg.aiCount; i++) {
@@ -85,14 +148,7 @@ const oneOf = <T>(value: unknown, options: readonly T[], fallback: T): T =>
 export function sanitizeConfig(raw: unknown): GameConfig {
   const src = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   const cfg: GameConfig = { ...DEFAULT_CONFIG };
-  for (const key of [
-    'comboPlay',
-    'stacking',
-    'challengeDrawFour',
-    'sevenZero',
-    'jumpIn',
-    'drawToMatch',
-  ] as const) {
+  for (const key of RULE_KEYS) {
     if (typeof src[key] === 'boolean') cfg[key] = src[key];
   }
   if (typeof src.name === 'string')
