@@ -548,6 +548,61 @@ async function menu() {
   await context.close();
 }
 
+/** 同時開兩個遊戲分頁和實驗室：設定互通，存檔不會互相蓋掉。 */
+async function tabs() {
+  const { page, errors, context } = await open({ width: 1280, height: 720 }, false, {
+    'hue-party:stats:v1': JSON.stringify({ roundsPlayed: 1 }),
+  });
+  await page.getByRole('button', { name: '開始遊戲' }).click();
+  await page.getByRole('button', { name: '開始' }).click();
+  await page.locator('.table').waitFor();
+
+  // 真的切換分頁時會自動暫停；自動測試裡兩頁都算看得到，所以自己按
+  await page.keyboard.press('Escape');
+  await page.locator('dialog.pause').waitFor();
+
+  const other = await context.newPage();
+  other.on('pageerror', (e) => errors.push(String(e)));
+  await other.goto(url.replace('?dev', 'lab.html'));
+  const toggle = other.getByRole('button', { name: '色盲輔助' });
+  assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
+  await toggle.click();
+  assert.equal(await toggle.getAttribute('aria-pressed'), 'true');
+  assert.ok(await other.locator('.card .mark').first().isVisible(), '實驗室的牌顯示形狀記號');
+  await page.waitForFunction(() => document.body.classList.contains('color-blind'));
+  assert.equal(await page.locator('.other-tab').count(), 0, '改設定不會中斷牌局');
+  const kept = await page.evaluate(() => JSON.parse(localStorage.getItem('hue-party:settings:v1')));
+  assert.equal(kept.lastConfig.mode, 'single', '其他設定還在');
+
+  // 從實驗室回遊戲，接著玩；原本的分頁要停下來
+  await other.getByRole('link', { name: '玩遊戲' }).click();
+  await other.getByRole('button', { name: '繼續牌局' }).click();
+  const save = (p) => p.evaluate(() => localStorage.getItem('hue-party:game:v1'));
+  const before = await save(page);
+  for (let i = 0; i < 40 && (await save(other)) === before; i++) {
+    const deck = other.locator('.deck');
+    if (await deck.isEnabled()) await deck.click({ force: true });
+    await other.clock.runFor(500);
+  }
+  const latest = await save(other);
+  assert.notEqual(latest, before, '第二個分頁有新進度');
+  await page.locator('.other-tab').waitFor();
+  await page.screenshot({ path: 'artifacts/desktop-other-tab.png' });
+  await page.keyboard.press('Escape');
+  await page.clock.runFor(20_000);
+  assert.equal(await page.locator('.other-tab').count(), 1, '不能跳過提示');
+  assert.equal(await save(page), await save(other), '舊分頁不會再寫入');
+
+  await other.close();
+  const newest = await save(page);
+  await page.getByRole('button', { name: '在這裡繼續玩' }).click();
+  await page.getByRole('button', { name: '繼續牌局' }).waitFor();
+  assert.equal(await save(page), newest, '讀到最新的存檔');
+  assert.equal(await page.locator('.other-tab').count(), 0);
+  assert.deepEqual(errors, [], '多個分頁');
+  await context.close();
+}
+
 /** 從「玩法」打開架構圖解，並把小測驗做完。 */
 async function guide(name, viewport, touch) {
   const { page, errors, context } = await open(viewport, touch);
@@ -1059,6 +1114,7 @@ const JOBS = {
   tablet: () => playthrough('tablet', { width: 768, height: 1024 }, true, { mode: 'elimination' }),
   interactions,
   menu,
+  tabs,
   'guide-desktop': () => guide('desktop', { width: 1280, height: 720 }, false),
   'guide-phone': () => guide('phone', { width: 375, height: 667 }, true),
   p1,

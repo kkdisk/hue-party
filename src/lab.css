@@ -61,9 +61,20 @@ a {
   color: #2459b8;
   font-weight: 700;
 }
-header a {
+nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+}
+nav a {
   display: inline-block;
-  padding: 8px 0;
+  padding: 9px 0;
+}
+nav .btn {
+  min-height: 44px;
+  padding: 4px 14px;
+  font-size: 0.95rem;
 }
 #refereeStage,
 #thinkingStage {

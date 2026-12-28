@@ -589,6 +589,15 @@ export function pauseDialog(a: {
   );
 }
 
+/** 別的分頁有更新的進度，這裡不能再玩下去，否則會互相蓋掉存檔。 */
+export function otherTabDialog(reload: () => void): DialogHandle {
+  return openDialog(
+    { title: '遊戲已在另一個分頁打開', class: 'other-tab' },
+    h('p', {}, '那邊的進度比較新。按下面的按鈕，就會讀取最新的存檔。'),
+    button('▶ 在這裡繼續玩', 'yellow', reload, { class: 'big', autofocus: true }),
+  );
+}
+
 interface Looks {
   equip: (c: Cosmetic) => void;
   worn: (c: Cosmetic) => boolean;

@@ -1,6 +1,6 @@
 /** 遊戲實驗室（lab.html）：用遊戲真正的規則程式做的互動教材。和遊戲分開打包，文字用系統字型。 */
 import './lab.css';
-import { loadSettings, openStore } from './app/storage';
+import { loadSettings, openStore, saveSettings, watchOtherTabs } from './app/storage';
 import { type Card, COLOR_NAME, cardName, isWild } from './game/cards';
 import { MAX_NUMBER } from './game/numbered';
 import { type Level, numberedRound, type Question } from './game/referee';
@@ -14,13 +14,29 @@ import { button, h } from './ui/dom';
 const LEVELS: Record<Level, string> = {
   1: '第 1 關：顏色和數字',
   2: '第 2 關：功能牌和萬用牌',
-  3: '第 3 關：被攻擊了！（可以疊加 +2、+4）',
+  3: '第 3 關：反擊 +2 和 +4',
 };
 const rng = new Rng();
 const page = location.origin + location.pathname;
 const numberBox = document.querySelector<HTMLElement>('#refereeNumber')!;
 const stage = document.querySelector<HTMLElement>('#refereeStage')!;
-document.body.classList.toggle('color-blind', loadSettings(openStore()).colorBlind);
+
+/** 色盲輔助和遊戲共用同一個設定，在哪邊改都算數。 */
+const store = openStore();
+const readSettings = () => loadSettings(store, matchMedia('(prefers-reduced-motion: reduce)').matches);
+const colorBlindBtn = document.querySelector<HTMLButtonElement>('#colorBlind')!;
+function showColorBlind(): void {
+  const { colorBlind } = readSettings();
+  document.body.classList.toggle('color-blind', colorBlind);
+  colorBlindBtn.setAttribute('aria-pressed', String(colorBlind));
+}
+colorBlindBtn.addEventListener('click', () => {
+  const settings = readSettings();
+  saveSettings(store, { ...settings, colorBlind: !settings.colorBlind });
+  showColorBlind();
+});
+watchOtherTabs({ settings: showColorBlind });
+showColorBlind();
 
 const labelled = (title: string, card: Card, note: string | null = null) =>
   h(

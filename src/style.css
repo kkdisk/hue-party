@@ -487,6 +487,10 @@ legend {
 .help p {
   margin: 0;
 }
+.other-tab[open] {
+  display: grid;
+  gap: 14px;
+}
 .guide-link {
   width: 100%;
   margin: 16px 0 4px;

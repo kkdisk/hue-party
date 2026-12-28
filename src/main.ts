@@ -8,6 +8,7 @@ import {
   saveMatch,
   saveSettings,
   saveStats,
+  watchOtherTabs,
 } from './app/storage';
 import { DEFAULT_CONFIG, type GameConfig, isStarter, STARTER_CONFIG } from './game/config';
 import { type Cosmetic, equipped, gainsBetween, type Progress } from './game/progression';
@@ -20,6 +21,7 @@ import {
   helpDialog,
   looksDialog,
   menuScreen,
+  otherTabDialog,
   pauseDialog,
   resultDialog,
   settingsDialog,
@@ -37,7 +39,8 @@ interface Session {
 
 const root = document.querySelector<HTMLElement>('#app')!;
 const store = openStore();
-const settings = loadSettings(store, matchMedia('(prefers-reduced-motion: reduce)').matches);
+const readSettings = () => loadSettings(store, matchMedia('(prefers-reduced-motion: reduce)').matches);
+const settings = readSettings();
 const sound = new Sound();
 const persist = () => saveSettings(store, settings);
 
@@ -261,6 +264,21 @@ addEventListener('change', (ev) => {
 });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) pause();
+});
+
+let outdated = false;
+watchOtherTabs({
+  settings: () => {
+    Object.assign(settings, readSettings());
+    applyLooks();
+  },
+  progress: () => {
+    if (outdated) return;
+    outdated = true;
+    career.game.pause();
+    active.game.pause();
+    otherTabDialog(() => location.reload());
+  },
 });
 
 // 供自動化試玩使用（?dev）

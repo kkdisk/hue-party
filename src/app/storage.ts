@@ -46,6 +46,14 @@ export function openStore(): KeyValueStore {
   }
 }
 
+/** 其他分頁改了存檔時通知；自己寫入的不算。 */
+export function watchOtherTabs(on: { settings: () => void; progress?: () => void }): void {
+  addEventListener('storage', ({ key }) => {
+    if (key === SETTINGS_KEY) on.settings();
+    else if (key === GAME_KEY || key === STATS_KEY || key === null) on.progress?.(); // null = 全部清除
+  });
+}
+
 function read(store: KeyValueStore, key: string): Record<string, unknown> {
   try {
     const raw: unknown = JSON.parse(store.getItem(key) ?? '{}');

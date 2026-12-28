@@ -12,11 +12,15 @@
     <main class="sheet">
       <header>
         <h1>🧪 遊戲實驗室</h1>
-        <p><a href="./architecture.html">← 回到圖解</a></p>
+        <nav aria-label="實驗室">
+          <a href="./architecture.html">← 圖解</a>
+          <a href="./">🎮 玩遊戲</a>
+          <button type="button" id="colorBlind" class="btn white" aria-pressed="false">🔷 色盲輔助</button>
+        </nav>
       </header>
       <section id="referee" aria-labelledby="refereeTitle">
         <h2 id="refereeTitle">⚖️ 當一次裁判</h2>
-        <p>換你當規則裁判室的裁判！看看桌上的牌，判斷手上這張能不能出。</p>
+        <p>看看桌上的牌，判斷你的牌能不能出。</p>
         <div id="refereeStage"></div>
         <div id="refereeNumber"></div>
       </section>
