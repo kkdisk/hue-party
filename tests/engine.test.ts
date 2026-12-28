@@ -303,3 +303,21 @@ test('困難 AI 會攻擊快獲勝的下家', () => {
   e.players[1] = Object.assign(new Player('AI', false, 'hard'), { hand: e.players[1].hand });
   expect(decide(e, 1, Rng.seeded(1)).card).toBe(skip);
 });
+
+test.each([
+  ['+2 可以用 +2 或 +4 反擊', C('red', 'draw2'), {}, /只能出 \+2\/\+4 反擊或抽 4 張/],
+  ['+4 只能用 +4 反擊', C('wild', 'wild4'), {}, /只能出 \+4 反擊或抽 4 張/],
+  ['沒開疊加時不提反擊', C('red', 'draw2'), { stacking: false }, /你正被攻擊，只能抽 4 張/],
+  [
+    '可以質疑但沒開疊加時，不提疊加',
+    C('wild', 'wild4'),
+    { stacking: false, challengeDrawFour: true },
+    /「質疑 \+4」或抽 4 張/,
+  ],
+])('被攻擊時的提示：%s', (_, top, rules, message) => {
+  const card = C('red', '5');
+  const e = rig({ top, color: 'red', hands: [[card, C('blue', '1')]], rules });
+  e.pendingDraw = 4;
+  e.wd4Suspect = 1;
+  expect(() => e.play(0, card)).toThrow(message);
+});

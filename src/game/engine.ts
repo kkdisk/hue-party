@@ -610,9 +610,14 @@ export class GameEngine {
   private whyNotPlayable(index: number, card: Card): string {
     if (this.comboRank !== null) return `連出中只能繼續打出「${rankName(this.comboRank)}」，或按「結束回合」`;
     if (this.pendingDraw > 0) {
-      return this.canChallenge(index)
-        ? `你被 +4 攻擊，請選擇「質疑 +4」、出 +4 疊加或抽 ${this.pendingDraw} 張`
-        : `你正被疊加攻擊，只能出 +2/+4 反擊或抽 ${this.pendingDraw} 張`;
+      const n = this.pendingDraw;
+      const { stacking } = this.rules;
+      if (this.canChallenge(index))
+        return `你被 +4 攻擊，請選擇「質疑 +4」${stacking ? '、出 +4 疊加' : ''}或抽 ${n} 張`;
+      if (!stacking) return `你正被攻擊，只能抽 ${n} 張`;
+      // +4 只能用 +4 反擊
+      const counter = this.topCard!.rank === 'draw2' ? '+2/+4' : '+4';
+      return `你正被疊加攻擊，只能出 ${counter} 反擊或抽 ${n} 張`;
     }
     if (this.drawnCard) return '抽牌後只能出剛抽到的那張，或結束回合';
     return `${cardName(card)} 不能接在 ${cardName(this.topCard!)}（${COLOR_NAME[this.currentColor!]}）後面`;
