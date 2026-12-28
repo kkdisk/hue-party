@@ -35,7 +35,7 @@ npm run test:browser -- phone rewards  # 只跑其中幾項
 | `src/game/` | 規則引擎、AI、設定、成就、經驗值、教學劇本（純邏輯，不碰 DOM） |
 | `src/app/` | 流程控制、演出佇列、存檔 |
 | `src/ui/` | 畫面、卡牌 SVG、特效、音效（`synth.ts` 是純運算的合成器） |
-| `lab.html`、`src/lab.ts` | 遊戲實驗室（獨立的一頁，題目在 `src/game/referee.ts`） |
+| `lab.html`、`src/lab.ts` | 遊戲實驗室（獨立的一頁，題目和情境在 `src/game/referee.ts`、`src/game/thinking.ts`） |
 | `tests/fixtures/replays.json` | 由原本的 Python 桌面版錄下的 48 場對戰，用來逐步比對規則與經驗值是否一致 |
 
 介面新增中文字後，請重跑 `scripts/subset-fonts.py`，否則新字會用系統字型顯示。
@@ -46,7 +46,7 @@ npm run test:browser -- phone rewards  # 只跑其中幾項
 
 也可以打開[互動版](https://kkdisk.github.io/hue-party/architecture.html)，一步步點選流程動畫或下載 PNG 圖片（原始檔：`public/architecture.html`）。
 
-想動手試試，可以到[遊戲實驗室](https://kkdisk.github.io/hue-party/lab.html)當一次裁判：題目的對錯由遊戲真正的規則引擎判斷。
+想動手試試，可以到[遊戲實驗室](https://kkdisk.github.io/hue-party/lab.html)當一次裁判，或看電腦怎麼替每張牌打分數。裡面用的就是遊戲真正的規則引擎和 AI。
 
 ## 授權與聲明
 

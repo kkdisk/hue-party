@@ -558,6 +558,36 @@ async function guide(name, viewport, touch) {
   assert.match(await lab.locator('h3').textContent(), /答對 5 \/ 10/);
   await lab.getByRole('button', { name: '再玩一輪' }).click();
   assert.match(await lab.locator('h3').textContent(), /第 1 \/ 10 題/);
+
+  // 看電腦怎麼想：猜牌、看計分、換難度、想 100 次
+  const cpu = doc.locator('#thinkingStage');
+  const press = (label) => cpu.getByRole('button', { name: label, exact: true }).click();
+  await press('下一位只剩 2 張');
+  await press('困難');
+  assert.equal(await cpu.locator('.cpu-hand button').count(), 5);
+  assert.equal(await cpu.locator('.scores').count(), 0, '猜之前不公布分數');
+  await cpu.locator('.cpu-hand button:enabled').first().click();
+  assert.equal(await cpu.locator('.scores > li').count(), 5);
+  assert.match(await cpu.locator('.scores > .chosen').textContent(), /攔住下一位/);
+  await press('讓它想 100 次');
+  const sums = await cpu
+    .locator('.tally tbody tr')
+    .evaluateAll((rows) =>
+      rows
+        .map((r) => [...r.querySelectorAll('td')].map((c) => Number(c.textContent)))
+        .reduce((a, b) => a.map((n, i) => n + b[i])),
+    );
+  assert.deepEqual(sums, [100, 100, 100], '每種難度都想了 100 次');
+  assert.ok(
+    await doc.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+    '實驗室不會橫向捲動',
+  );
+  await cpu.screenshot({ path: `artifacts/${name}-lab-think.png` });
+  await press('簡單');
+  assert.equal(await cpu.locator('.scores > li').count(), 5, '換難度後用同一手牌重新計分');
+  await press('換一手牌');
+  assert.equal(await cpu.locator('.scores, .tally').count(), 0);
+  await cpu.screenshot({ path: `artifacts/${name}-lab-guess.png` });
   assert.deepEqual(errors, [], `${name} 圖解與實驗室`);
   await context.close();
 }

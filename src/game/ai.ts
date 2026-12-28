@@ -56,6 +56,19 @@ export interface AiDecision {
   callLast?: boolean;
 }
 
+export type ScoreReason =
+  'keepWild' | 'bluffRisk' | 'color' | 'points' | 'action' | 'saveDraw2' | 'block' | 'finishWild' | 'swap';
+export interface ScorePart {
+  reason: ScoreReason;
+  points: number;
+}
+export interface WeighedCard {
+  card: Card;
+  parts: ScorePart[];
+  luck: number;
+  total: number;
+}
+
 const profileOf = (e: GameEngine, index: number) => PROFILES[e.players[index].difficulty];
 
 export function thinkDelay(e: GameEngine, index: number, rng: Rng): number {
@@ -90,15 +103,7 @@ export function decide(e: GameEngine, index: number, rng: Rng): AiDecision {
   if (e.comboRank === 'draw2' && player.difficulty === 'hard' && player.hand.length > 2)
     return { action: 'pass' };
 
-  let card = legal[0];
-  let best = Number.NEGATIVE_INFINITY;
-  for (const c of legal) {
-    const score = scoreCard(e, index, c) + rng.uniform(0, prof.noise);
-    if (score > best) {
-      best = score;
-      card = c;
-    }
-  }
+  const card = favourite(weigh(e, index, legal, rng));
   const color = isWild(card) ? chooseColor(e, index, card, rng) : null;
   const target = swapTargetFor(e, index, card, rng);
   const callLast = player.hand.length === 2 && rng.random() >= prof.forgetLast;
@@ -138,39 +143,57 @@ function countColors(hand: readonly Card[], except: Card): Map<Color, number> {
   return counts;
 }
 
-function scoreCard(e: GameEngine, index: number, card: Card): number {
+/** 逐項列出一張牌加減分的理由；總和就是電腦對這張牌的評分。 */
+function scoreParts(e: GameEngine, index: number, card: Card): ScorePart[] {
   const player = e.players[index];
   const { hand } = player;
   const threat = e.players[e.nextIndex(1, index)].hand.length <= 2;
-  let score = 0;
+  const parts: ScorePart[] = [];
+  const add = (reason: ScoreReason, points: number) => {
+    if (points !== 0) parts.push({ reason, points });
+  };
 
   if (isWild(card)) {
-    score -= card.rank === 'wild' ? 25 : 38; // 萬用牌留到關鍵時刻
+    add('keepWild', card.rank === 'wild' ? -25 : -38); // 萬用牌留到關鍵時刻
     if (
       e.rules.challengeDrawFour &&
       card.rank === 'wild4' &&
       hand.some((c) => c.uid !== card.uid && c.color === e.currentColor)
     )
-      score -= 18; // 避免被質疑反噬
+      add('bluffRisk', -18); // 避免被質疑反噬
   } else {
-    score += (countColors(hand, card).get(card.color) ?? 0) * 3; // 出自己最多的顏色
-    score += cardPoints(card) / 4; // 高分牌先丟
+    add('color', (countColors(hand, card).get(card.color) ?? 0) * 3); // 出自己最多的顏色
+    add('points', cardPoints(card) / 4); // 高分牌先丟
   }
   if (isAction(card.rank)) {
-    score += 6;
-    if (e.rules.stacking && card.rank === 'draw2' && !threat && hand.length > 3) score -= 8;
+    add('action', 6);
+    if (e.rules.stacking && card.rank === 'draw2' && !threat && hand.length > 3) add('saveDraw2', -8);
   }
   if (player.difficulty === 'hard') {
-    if (threat && (card.rank === 'draw2' || card.rank === 'wild4' || card.rank === 'skip')) score += 80;
-    else if (threat && card.rank === 'reverse' && e.players.length > 2) score += 40;
-    if (hand.length <= 2 && isWild(card)) score += 40;
+    if (threat && (card.rank === 'draw2' || card.rank === 'wild4' || card.rank === 'skip')) add('block', 80);
+    else if (threat && card.rank === 'reverse' && e.players.length > 2) add('block', 40);
+    if (hand.length <= 2 && isWild(card)) add('finishWild', 40);
   }
   if (e.rules.sevenZero && card.rank === '7' && player.difficulty !== 'easy') {
     const fewest = Math.min(...e.players.filter((_, i) => i !== index).map((p) => p.hand.length));
-    if (fewest < hand.length - 1) score += 25; // 換到別人的少量手牌
+    if (fewest < hand.length - 1) add('swap', 25); // 換到別人的少量手牌
   }
-  return score;
+  return parts;
 }
+
+/** 替每張牌評分；luck 是依難度加上的隨機分數。 */
+export function weigh(e: GameEngine, index: number, cards: readonly Card[], rng: Rng): WeighedCard[] {
+  const { noise } = profileOf(e, index);
+  return cards.map((card) => {
+    const parts = scoreParts(e, index, card);
+    const luck = rng.uniform(0, noise);
+    return { card, parts, luck, total: parts.reduce((sum, p) => sum + p.points, 0) + luck };
+  });
+}
+
+/** 分數最高的牌；同分取前面那張。 */
+export const favourite = (weighed: readonly WeighedCard[]): Card =>
+  weighed.reduce((best, w) => (w.total > best.total ? w : best)).card;
 
 function chooseColor(e: GameEngine, index: number, card: Card, rng: Rng): PlayableColor {
   const player = e.players[index];

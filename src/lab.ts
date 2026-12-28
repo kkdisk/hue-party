@@ -4,6 +4,7 @@ import { loadSettings, openStore } from './app/storage';
 import { type Card, COLOR_NAME, cardName, isWild } from './game/cards';
 import { type Level, makeRound, type Question } from './game/referee';
 import { Rng } from './game/rng';
+import { startThinking } from './lab-thinking';
 import { cardEl } from './ui/card';
 import { button, h } from './ui/dom';
 
@@ -112,3 +113,4 @@ function verdict(q: Question, right: boolean): HTMLElement {
 }
 
 startRound(false);
+startThinking(document.querySelector<HTMLElement>('#thinkingStage')!, rng);
