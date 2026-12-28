@@ -86,6 +86,8 @@ export function menuScreen(a: MenuActions): HTMLElement {
       button('🏆 戰績', 'white', a.stats),
       button('⚙️ 設定', 'white', a.settings),
       button('❓ 玩法', 'white', a.help),
+      // 開新分頁，回來時主選單和牌局都還在
+      h('a', { class: 'btn white', href: './lab.html', target: '_blank', rel: 'noopener' }, '🧪 實驗室'),
     ),
     h('footer', {}, `v${__APP_VERSION__}・獨立製作的卡牌遊戲`),
   );

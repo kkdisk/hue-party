@@ -100,6 +100,13 @@ input {
     transform 0.08s,
     box-shadow 0.08s;
 }
+a.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: inherit;
+  text-decoration: none;
+}
 .btn.yellow {
   background: var(--yellow);
 }
@@ -481,11 +488,8 @@ legend {
   margin: 0;
 }
 .guide-link {
-  display: block;
+  width: 100%;
   margin: 16px 0 4px;
-  color: inherit;
-  text-align: center;
-  text-decoration: none;
 }
 .guide {
   display: grid;
@@ -1304,6 +1308,12 @@ legend {
     width: 100%;
     margin: 0;
     text-align: center;
+  }
+  .menu > .row {
+    gap: 8px;
+  }
+  .menu > .row .btn {
+    padding-inline: 12px; /* 六個按鈕排得進一行 */
   }
   .menu > .sub {
     margin-top: 8px;

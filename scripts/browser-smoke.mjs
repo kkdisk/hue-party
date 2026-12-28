@@ -494,6 +494,60 @@ async function rewards(reduced) {
 }
 
 /** P1：規則預設包、手機觸控點兩下出牌、進階規則首次短提示。 */
+/** 各種尺寸的主選單：按鈕都在畫面內、夠大、不重疊，實驗室開在新分頁。 */
+async function menu() {
+  const sizes = [
+    [320, 568],
+    [375, 667],
+    [667, 375],
+    [844, 390],
+    [768, 1024],
+    [1280, 720],
+  ];
+  const { page, errors, context } = await open({ width: 1280, height: 720 }, false);
+  const checkSizes = async (state) => {
+    for (const [width, height] of sizes) {
+      await page.setViewportSize({ width, height });
+      const problems = await page.evaluate(() => {
+        const out = [];
+        const root = document.documentElement;
+        if (root.scrollWidth > innerWidth || root.scrollHeight > innerHeight) out.push('要捲動才看得完');
+        const items = [...document.querySelectorAll('.menu .btn')].map((el) => [
+          el.textContent,
+          el.getBoundingClientRect(),
+        ]);
+        items.forEach(([name, r], i) => {
+          if (Math.min(r.width, r.height) < 43) out.push(`${name} 太小`);
+          for (const [other, q] of items.slice(i + 1))
+            if (r.left < q.right && q.left < r.right && r.top < q.bottom && q.top < r.bottom)
+              out.push(`${name} 與 ${other} 重疊`);
+        });
+        return out;
+      });
+      await page.screenshot({ path: `artifacts/menu-${state}-${width}.png` });
+      assert.deepEqual(problems, [], `主選單（${state}）${width}×${height}`);
+    }
+  };
+  await checkSizes('new');
+  // 有牌局可以繼續時按鈕最多
+  await page.getByRole('button', { name: '開始遊戲' }).click();
+  await page.getByRole('button', { name: '開始' }).click();
+  await page.locator('.table').waitFor();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: '回主選單' }).click();
+  assert.equal(await page.locator('.menu .row .btn').count(), 6);
+  await checkSizes('resume');
+
+  const [lab] = await Promise.all([
+    page.waitForEvent('popup'),
+    page.locator('.menu').getByRole('link', { name: '實驗室' }).click(),
+  ]);
+  await lab.locator('#refereeStage h3').waitFor();
+  assert.ok(await page.locator('.menu').isVisible(), '遊戲分頁停在主選單');
+  assert.deepEqual(errors, [], '主選單');
+  await context.close();
+}
+
 /** 從「玩法」打開架構圖解，並把小測驗做完。 */
 async function guide(name, viewport, touch) {
   const { page, errors, context } = await open(viewport, touch);
@@ -964,6 +1018,7 @@ const JOBS = {
   landscape: () => playthrough('landscape', { width: 844, height: 390 }, true, { mode: 'quick' }),
   tablet: () => playthrough('tablet', { width: 768, height: 1024 }, true, { mode: 'elimination' }),
   interactions,
+  menu,
   'guide-desktop': () => guide('desktop', { width: 1280, height: 720 }, false),
   'guide-phone': () => guide('phone', { width: 375, height: 667 }, true),
   p1,
