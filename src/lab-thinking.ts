@@ -215,7 +215,7 @@ export function startThinking(stage: HTMLElement, rng: Rng): void {
         h(
           'p',
           { class: `next-player ${threat ? 'danger' : ''}` },
-          threat ? '⚠️ 下一位只剩 2 張，快要贏了！' : `下一位還有 ${scene.nextCards} 張牌`,
+          threat ? '⚠️ 3 人對戰，下一位只剩 2 張，快要贏了！' : `3 人對戰，下一位還有 ${scene.nextCards} 張牌`,
         ),
       ),
       h('h3', {}, thought ? '電腦的手牌' : '這是電腦的手牌，猜猜它會出哪一張？'),

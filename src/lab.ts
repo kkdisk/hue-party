@@ -119,8 +119,14 @@ function verdict(q: Question, right: boolean): HTMLElement {
     h(
       'ol',
       {},
-      ...q.checks.map((c) => h('li', {}, `${c.ask} ${c.pass ? '✓ 是 → 可以出' : '✗ 不是'}`)),
-      !q.answer && h('li', {}, '都不是 → 不行'),
+      ...q.checks.map((c) =>
+        h(
+          'li',
+          {},
+          `${c.ask} ${c.pass ? '✓ 是 → 可以出' : q.checks.length === 1 ? '✗ 不是 → 不行' : '✗ 不是'}`,
+        ),
+      ),
+      !q.answer && q.checks.length > 1 && h('li', {}, '都不是 → 不行'),
     ),
   );
 }

@@ -12,6 +12,7 @@ export const REASON_TEXT: Record<ScoreReason, string> = {
   action: '功能牌有特殊效果',
   saveDraw2: '+2 先留著，被攻擊時可以反擊',
   block: '快攔住下一位！',
+  detour: '反轉方向，先不輪到下一位！',
   finishWild: '快出完了，用萬用牌衝刺',
   swap: '可以換到比較少的手牌',
 };

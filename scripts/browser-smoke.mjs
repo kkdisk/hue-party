@@ -646,7 +646,7 @@ async function guide(name, viewport, touch) {
   assert.equal(await cpu.locator('.scores').count(), 0, '猜之前不公布分數');
   await cpu.locator('.cpu-hand button:enabled').first().click();
   assert.equal(await cpu.locator('.scores > li').count(), 5);
-  assert.match(await cpu.locator('.scores > .chosen').textContent(), /攔住下一位/);
+  assert.match(await cpu.locator('.scores > .chosen').textContent(), /攔住下一位|反轉方向/);
   await press('讓它想 100 次');
   const sums = await cpu
     .locator('.tally tbody tr')

@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import { cardName } from '../src/game/cards';
 import type { Difficulty } from '../src/game/engine';
+import { MAX_NUMBER } from '../src/game/numbered';
 import { Rng } from '../src/game/rng';
 import {
   legalIn,
@@ -37,7 +38,7 @@ test('下一位快贏時，困難電腦一定出攔得住的牌', () => {
   const rng = Rng.seeded(2);
   for (let i = 0; i < 200; i++) {
     const { ranked } = think(makeScene(true, rng), 'hard', rng);
-    expect(ranked[0].parts.some((p) => p.reason === 'block')).toBe(true);
+    expect(ranked[0].parts.some((p) => p.reason === 'block' || p.reason === 'detour')).toBe(true);
   }
 });
 
@@ -101,4 +102,28 @@ test('題號 25 的牌固定不變', () => {
       "綠+2",
     ]
   `);
+});
+
+test('畫面上捨入到兩位小數的各項分數，加起來剛好是顯示的總分', () => {
+  const cents = (n: number) => Math.round(n * 100);
+  for (let n = 1; n <= MAX_NUMBER; n++) {
+    for (const threat of [false, true]) {
+      const scene = numberedScene(n, threat);
+      LEVELS.forEach((d, i) => {
+        for (const w of think(scene, d, numberedRng(n, 'think', i)).ranked)
+          expect(w.parts.reduce((sum, p) => sum + cents(p.points), cents(w.luck))).toBe(cents(w.total));
+      });
+    }
+  }
+});
+
+test('困難電腦用反轉繞過下一位時，理由和直接攔住不同', () => {
+  const reasons = new Map<string, Set<string>>();
+  for (let n = 1; n <= MAX_NUMBER; n++) {
+    for (const w of think(numberedScene(n, true), 'hard', Rng.seeded(n)).ranked)
+      for (const p of w.parts)
+        if (p.points >= 40) reasons.set(w.card.rank, (reasons.get(w.card.rank) ?? new Set()).add(p.reason));
+  }
+  expect([...reasons.get('reverse')!]).toEqual(['detour']);
+  for (const rank of ['skip', 'draw2', 'wild4']) expect([...reasons.get(rank)!]).toEqual(['block']);
 });

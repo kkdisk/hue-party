@@ -57,7 +57,16 @@ export interface AiDecision {
 }
 
 export type ScoreReason =
-  'keepWild' | 'bluffRisk' | 'color' | 'points' | 'action' | 'saveDraw2' | 'block' | 'finishWild' | 'swap';
+  | 'keepWild'
+  | 'bluffRisk'
+  | 'color'
+  | 'points'
+  | 'action'
+  | 'saveDraw2'
+  | 'block'
+  | 'detour'
+  | 'finishWild'
+  | 'swap';
 export interface ScorePart {
   reason: ScoreReason;
   points: number;
@@ -171,7 +180,7 @@ function scoreParts(e: GameEngine, index: number, card: Card): ScorePart[] {
   }
   if (player.difficulty === 'hard') {
     if (threat && (card.rank === 'draw2' || card.rank === 'wild4' || card.rank === 'skip')) add('block', 80);
-    else if (threat && card.rank === 'reverse' && e.players.length > 2) add('block', 40);
+    else if (threat && card.rank === 'reverse' && e.players.length > 2) add('detour', 40);
     if (hand.length <= 2 && isWild(card)) add('finishWild', 40);
   }
   if (e.rules.sevenZero && card.rank === '7' && player.difficulty !== 'easy') {

@@ -77,7 +77,7 @@ const TEMPLATES: Record<Level, { yes: Template[]; no: Template[] }> = {
   3: {
     yes: [
       ({ a, b }) => ({ top: [a, 'draw2'], color: a, card: [b, 'draw2'], pending: 2 }),
-      ({ a }) => ({ top: [a, 'draw2'], color: a, card: ['wild', 'wild4'], pending: 4 }),
+      ({ a }) => ({ top: [a, 'draw2'], color: a, card: ['wild', 'wild4'], pending: 2 }),
       ({ a }) => ({ top: ['wild', 'wild4'], color: a, card: ['wild', 'wild4'], pending: 4 }),
     ],
     no: [

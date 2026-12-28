@@ -22,6 +22,8 @@ test('答案和實際出牌的結果一致，講解也不會和答案矛盾', ()
     const play = () => e.play(0, q.card, wild);
     if (q.answer) expect(play).not.toThrow();
     else expect(play).toThrow();
+    // 桌上只看得到一張攻擊牌，要抽的張數必須和它一致
+    if (q.pending > 0) expect(q.pending).toBe(q.top.rank === 'draw2' ? 2 : 4);
     expect(q.checks.some((c) => c.pass)).toBe(q.answer);
     expect(q.checks.slice(0, -1).some((c) => c.pass)).toBe(false);
   }
@@ -56,7 +58,7 @@ test('題號 25 的題目固定不變', () => {
       "萬用變色（yellow，抽 0）← 黃4 可以",
       "藍7（blue，抽 0）← 黃反轉 不行",
       "黃+2（yellow，抽 2）← 萬用變色 不行",
-      "紅+2（red，抽 4）← 萬用+4 可以",
+      "紅+2（red，抽 2）← 萬用+4 可以",
       "萬用+4（yellow，抽 4）← 黃+2 不行",
     ]
   `);
