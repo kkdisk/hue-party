@@ -1,6 +1,7 @@
 /** 主選單、開局設定與各種面板。 */
 import { ANIM_SPEEDS, type Settings } from '../app/storage';
 import { PROFILES } from '../game/ai';
+import { type Color, makeCard, type Rank } from '../game/cards';
 import {
   buildPlayers,
   type GameConfig,
@@ -24,7 +25,7 @@ import {
   levelFor,
 } from '../game/progression';
 import { ACHIEVEMENTS, type CareerStats } from '../game/stats';
-import { cardSvg, HEX } from './card';
+import { cardEl, cardSvg, HEX } from './card';
 import { button, type DialogHandle, h, openDialog, span } from './dom';
 
 declare const __APP_VERSION__: string;
@@ -331,16 +332,79 @@ export function settingsDialog(s: Settings, changed: () => void): void {
   );
 }
 
+type HelpItem = readonly [cards: readonly (readonly [Color, Rank] | null)[], title: string, text: string];
+/** 圖解玩法；null 畫牌背。 */
+const HELP: readonly (readonly [heading: string, items: readonly HelpItem[]])[] = [
+  [
+    '基本玩法',
+    [
+      [
+        [
+          ['red', '5'],
+          ['red', '8'],
+          ['blue', '5'],
+        ],
+        '出牌',
+        '和桌上的牌同顏色、同數字或同符號就能出。最先出完手牌的人贏。',
+      ],
+      [[null], '抽牌', '沒有牌可以出就抽一張。抽到能出的牌，可以馬上出。'],
+      [[['yellow', '1']], '最後一張！', '剩兩張、要出牌前先按。忘記喊又被抓到，罰抽兩張。'],
+    ],
+  ],
+  [
+    '功能牌',
+    [
+      [[['green', 'skip']], '跳過', '下一家停一回合。'],
+      [[['blue', 'reverse']], '反轉', '出牌方向反過來。兩人對戰時等同跳過。'],
+      [[['red', 'draw2']], '+2', '下一家抽兩張，並停一回合。'],
+      [[['wild', 'wild']], '萬用變色', '接在任何顏色後面都能出，再選一個顏色。'],
+      [[['wild', 'wild4']], '萬用 +4', '選一個顏色，下一家抽四張，並停一回合。'],
+    ],
+  ],
+  [
+    '進階規則（開局設定可以開關）',
+    [
+      [
+        [
+          ['red', '4'],
+          ['blue', '4'],
+          ['green', '4'],
+        ],
+        '同號連出',
+        '同一回合可以接著出相同數字或符號的牌。',
+      ],
+      [
+        [
+          ['red', 'draw2'],
+          ['blue', 'draw2'],
+          ['wild', 'wild4'],
+        ],
+        '+2 / +4 疊加',
+        '被罰抽時再出 +2 或 +4，全部加起來轉給下一家。+4 後面只能接 +4。',
+      ],
+      [[['wild', 'wild4']], '質疑 +4', '懷疑對手手上還有同色牌就按質疑。抓到換他抽，錯了你要多抽兩張。'],
+      [
+        [
+          ['yellow', '7'],
+          ['green', '0'],
+        ],
+        '7-0 換手牌',
+        '出 7 選一人交換手牌，出 0 大家一起傳手牌。',
+      ],
+      [
+        [
+          ['blue', '6'],
+          ['blue', '6'],
+        ],
+        '插隊搶出',
+        '有和桌上完全相同的牌，不用等輪到就能搶出。',
+      ],
+      [[null, null, ['green', '3']], '抽到能出為止', '沒牌可以出時連抽，最多 5 張。'],
+    ],
+  ],
+];
+
 export function helpDialog(): void {
-  const rules = [
-    '出一張和桌上同顏色、同數字或同符號的牌，最先出完手牌的人贏得這一局。',
-    '沒有牌可以出就抽一張；抽到能出的牌可以馬上出，不然就結束回合。',
-    '跳過：下一家停一回合。反轉：出牌方向反過來，兩人對戰時等同跳過。',
-    '+2：下一家抽兩張並跳過。開啟疊加時可以再出 +2 / +4 轉嫁。',
-    '萬用牌可以指定顏色；萬用 +4 讓下一家抽四張，對方可以質疑你偷出。質疑失敗要多抽兩張。',
-    '出到剩一張前要先按「最後一張！」。忘記喊又被別人抓到，罰抽兩張。',
-    '贏家拿到其他人手牌的點數：數字牌照面額、功能牌 20 分、萬用牌 50 分。先達到目標分數的人奪冠；「一局定勝負」則是贏一局就獲勝。',
-  ];
   const keys = [
     ['1–9', '出第 N 張發光的牌'],
     ['Space', '抽牌／結束回合'],
@@ -356,9 +420,37 @@ export function helpDialog(): void {
   infoDialog(
     '❓ 玩法說明',
     'help',
-    h('ol', {}, ...rules.map((r) => h('li', {}, r))),
-    h('h3', {}, '快捷鍵'),
-    h('dl', { class: 'keys' }, ...keys.map(([k, d]) => h('div', {}, h('dt', {}, k), h('dd', {}, d)))),
+    ...HELP.flatMap(([heading, items]) => [
+      h('h3', {}, heading),
+      h(
+        'ul',
+        { class: 'guide' },
+        ...items.map(([cards, title, text]) =>
+          h(
+            'li',
+            {},
+            h(
+              'span',
+              { class: 'figure', 'aria-hidden': 'true' },
+              ...cards.map((c) => cardEl(c && makeCard(c[0], c[1], 0))),
+            ),
+            h('span', {}, h('b', {}, title), h('small', {}, text)),
+          ),
+        ),
+      ),
+    ]),
+    h('h3', {}, '計分'),
+    h(
+      'p',
+      {},
+      '贏家拿到其他人手牌的點數：數字牌照面額、功能牌 20 分、萬用牌 50 分。「一局定勝負」不看分數，先出完就贏。',
+    ),
+    h(
+      'section',
+      { class: 'shortcuts' },
+      h('h3', {}, '快捷鍵'),
+      h('dl', { class: 'keys' }, ...keys.map(([k, d]) => h('div', {}, h('dt', {}, k), h('dd', {}, d)))),
+    ),
   );
 }
 
@@ -482,15 +574,32 @@ export function pauseDialog(a: {
 }
 
 /** 本局的經驗值進帳、升級與新解鎖的外觀。 */
-function gainsPanel({ xp, before, after, unlocks }: Gains): HTMLElement {
+function gainsPanel({ xp, before, after, unlocks }: Gains, equip: (c: Cosmetic) => void): HTMLElement {
+  const buttons = unlocks.map((c) => {
+    const btn = button('換上', 'white', () => {
+      equip(c);
+      // 同一種外觀一次只能用一個，換了就讓另一個可以再選
+      unlocks.forEach((other, i) => {
+        if (other.kind !== c.kind) return;
+        buttons[i].disabled = other === c;
+        buttons[i].textContent = other === c ? '✓ 已換上' : '換上';
+      });
+    });
+    return btn;
+  });
   const up = after.level > before.level;
   return h(
     'section',
     { class: `gains${up ? ' up' : ''}`, 'aria-label': '經驗值' },
     h('b', {}, `+${xp} 經驗值${up ? '・⬆ 升級！' : ''}`),
     levelBar(after, up ? 0 : before.into / before.needed),
-    ...unlocks.map((c) =>
-      h('small', {}, `🎁 新${c.kind === 'back' ? '牌背' : '牌桌'}「${c.name}」！到主選單的「外觀」換上`),
+    ...unlocks.map((c, i) =>
+      h(
+        'div',
+        { class: 'unlock' },
+        span('', `🎁 新${c.kind === 'back' ? '牌背' : '牌桌'}「${c.name}」！`),
+        buttons[i],
+      ),
     ),
   );
 }
@@ -498,7 +607,7 @@ function gainsPanel({ xp, before, after, unlocks }: Gains): HTMLElement {
 export function resultDialog(
   e: GameEngine,
   gains: Gains,
-  a: { next: () => void; menu: () => void },
+  a: { next: () => void; menu: () => void; equip: (c: Cosmetic) => void },
 ): DialogHandle {
   const over = e.phase === 'game_over';
   const single = e.rules.targetScore === 0;
@@ -529,7 +638,7 @@ export function resultDialog(
       single ? `${winner.name} 最先出完手牌。` : `${winner.name} 出完手牌，拿下 ${e.lastRoundPoints} 分。`,
     ),
     h('ol', { class: 'ranking' }, ...ranking.map(row)),
-    gainsPanel(gains),
+    gainsPanel(gains, a.equip),
     h(
       'div',
       { class: 'row end' },

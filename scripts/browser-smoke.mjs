@@ -163,7 +163,9 @@ async function playthrough(name, viewport, touch, config) {
   const title = await page.locator('dialog.result h2').boundingBox();
   const panel = await page.locator('dialog.result').boundingBox();
   const next = await page.locator('dialog.result .yellow').boundingBox();
-  assert.ok((await page.locator('.gains small').count()) > 0, `${name} 結算列出新外觀`);
+  assert.ok((await page.locator('.gains .unlock').count()) > 0, `${name} 結算列出新外觀`);
+  const wear = await page.locator('.unlock .btn').first().boundingBox();
+  assert.ok(wear.y + wear.height <= next.y, `${name} 換上按鈕沒被遮住`);
   assert.ok(title.y >= panel.y, `${name} 結算標題看得到`);
   assert.ok(next.y + next.height <= panel.y + panel.height, `${name} 下一局按鈕看得到`);
   await page.locator('dialog.result .yellow').click();
@@ -471,6 +473,15 @@ async function rewards(reduced) {
   await page.locator('dialog.result').waitFor();
   assert.equal((await count('dialog.result .ribbon')) > 0, !reduced, `${name}：彩帶`);
   assert.ok((await page.locator('.gains').textContent()).includes('升級'));
+  // 新外觀直接在結算換上，重新整理後仍在
+  const unlock = (label) => page.locator('.unlock', { hasText: label }).locator('.btn');
+  await unlock('海洋藍').click();
+  assert.equal(await page.evaluate(() => document.documentElement.dataset.table), 'ocean', '立即換上牌桌');
+  assert.ok(await unlock('海洋藍').isDisabled());
+  assert.ok(await unlock('黃金皇冠').isEnabled(), '牌背與牌桌分開選');
+  await unlock('黃金皇冠').click();
+  const worn = await page.evaluate(() => JSON.parse(localStorage.getItem('hue-party:settings:v1')));
+  assert.deepEqual([worn.tableTheme, worn.cardBack], ['ocean', 'gold'], '換上的外觀有存檔');
   await page.waitForTimeout(1200);
   await page.screenshot({ path: `artifacts/desktop-12-win${reduced ? '-reduced' : ''}.png` });
   assert.equal(await count('.fx .bit, .fx .stamp'), 0, '特效播完會移除');
@@ -616,6 +627,21 @@ async function p1() {
   await page.locator('.hand .usable').first().tap();
   await page.clock.runFor(600);
   assert.equal(await page.locator('.hand .card').count(), 1, '關閉確認後點一下即出');
+
+  // 圖解玩法：手機不會橫向捲動，也不列鍵盤快捷鍵
+  await page.locator('.tools .icon').last().click();
+  await page.locator('dialog.pause').getByRole('button', { name: '玩法' }).click();
+  const help = page.locator('dialog.help');
+  assert.ok(await help.evaluate((el) => el.scrollWidth <= el.clientWidth), '玩法說明不用橫向捲動');
+  assert.ok((await help.locator('.figure .card').count()) > 10, '玩法說明有牌面圖');
+  const [box, shut] = [
+    await help.boundingBox(),
+    await help.getByRole('button', { name: '關閉' }).boundingBox(),
+  ];
+  assert.ok(shut.y + shut.height <= box.y + box.height, '不用捲到底就能關閉');
+  assert.equal(await help.locator('.shortcuts').isVisible(), false, '手機不顯示快捷鍵');
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: 'artifacts/phone-help.png' });
 
   assert.deepEqual(errors, [], 'P1 測試');
   await context.close();

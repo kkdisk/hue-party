@@ -41,7 +41,11 @@ test('成就另外加 100 經驗值', () => {
 
 test('外觀依等級或成就解鎖，每種都有預設可用', () => {
   const fresh = { xp: 0, unlocked: [] };
-  expect(COSMETICS.filter((c) => isUnlocked(c, fresh)).map((c) => c.id)).toEqual(['rainbow', 'purple']);
+  expect(COSMETICS.filter((c) => isUnlocked(c, fresh)).map((c) => c.id)).toEqual([
+    'rainbow',
+    'purple',
+    'night',
+  ]);
   const all = { xp: 100_000, unlocked: ACHIEVEMENTS.map((a) => a.id) };
   expect(COSMETICS.every((c) => isUnlocked(c, all))).toBe(true);
   // 存檔被改成沒解鎖或不存在的外觀時，退回預設

@@ -268,6 +268,15 @@ dialog::backdrop {
   border-radius: 12px;
   background: var(--paper-alt);
 }
+.unlock {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.unlock .btn {
+  flex: none;
+}
 .gains.up {
   background: #d6f5e4;
 }
@@ -465,11 +474,53 @@ legend {
 .achievements small {
   color: var(--ink-soft);
 }
-.help ol {
-  display: grid;
-  gap: 6px;
+.help h3 {
+  margin: 14px 0 6px;
+}
+.help p {
   margin: 0;
-  padding-left: 1.4em;
+}
+.guide {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.guide li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--paper-alt);
+}
+.guide b,
+.guide small {
+  display: block;
+}
+.guide small {
+  font-size: 0.9rem;
+}
+/* 圖一律佔同樣寬度，文字才會對齊 */
+.figure {
+  display: flex;
+  flex: 0 0 84px;
+  justify-content: center;
+}
+.figure .card {
+  flex: none;
+  width: 40px;
+}
+.figure .card + .card {
+  margin-left: -18px;
+}
+/* 手機和平板沒有鍵盤 */
+@media (hover: none) and (pointer: coarse) {
+  .shortcuts {
+    display: none;
+  }
 }
 .keys,
 .numbers {
@@ -561,7 +612,8 @@ legend {
 .choice {
   width: min(460px, calc(100vw - 24px));
 }
-.result > .row.end {
+.result > .row.end,
+.help > .row.end {
   position: sticky; /* 內容比螢幕高時，按鈕仍留在底部 */
   z-index: 1;
   bottom: -20px;
@@ -1223,7 +1275,8 @@ legend {
   .menu > .big {
     width: min(270px, 44vw);
   }
-  .result > .row.end {
+  .result > .row.end,
+  .help > .row.end {
     bottom: -12px;
     margin: 0 -12px -12px;
     padding: 4px 12px 12px;
@@ -1239,7 +1292,16 @@ legend {
     padding: 4px 12px;
   }
   .gains {
+    grid-template-columns: auto 1fr;
+    align-items: center;
     padding: 6px 12px;
+  }
+  .unlock {
+    grid-column: 1 / -1;
+  }
+  /* 標題已經寫了誰贏，省下的高度留給新外觀 */
+  .result:has(.ranking) > .note {
+    display: none;
   }
   .seat {
     padding: 3px 8px;

@@ -64,7 +64,7 @@ export interface Cosmetic {
   achievement?: string;
 }
 
-/** 每種外觀的第一個是預設值，一定可用。 */
+/** 每種外觀的第一個是預設值；沒寫等級或成就的一開始就能用。 */
 export const COSMETICS: readonly Cosmetic[] = [
   { id: 'rainbow', kind: 'back', name: '彩虹圓環' },
   { id: 'midnight', kind: 'back', name: '午夜星空', level: 3 },
@@ -72,10 +72,10 @@ export const COSMETICS: readonly Cosmetic[] = [
   { id: 'mint', kind: 'back', name: '薄荷葉', level: 10 },
   { id: 'gold', kind: 'back', name: '黃金皇冠', achievement: 'first_win' },
   { id: 'purple', kind: 'table', name: '派對紫' },
+  { id: 'night', kind: 'table', name: '深夜' },
   { id: 'ocean', kind: 'table', name: '海洋藍', level: 2 },
   { id: 'forest', kind: 'table', name: '森林綠', level: 5 },
   { id: 'sunset', kind: 'table', name: '夕陽橘', level: 8 },
-  { id: 'night', kind: 'table', name: '深夜', achievement: 'stack_master' },
 ];
 
 /** 判斷解鎖所需的進度；CareerStats 即符合。 */

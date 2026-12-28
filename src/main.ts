@@ -226,6 +226,11 @@ career.game.onRoundOver = () => {
       career.game.pause(); // 從主選單「繼續牌局」時會再顯示結算
       menu();
     },
+    equip: (c) => {
+      settings[c.kind === 'back' ? 'cardBack' : 'tableTheme'] = c.id;
+      applyLooks();
+      persist();
+    },
   });
   const won = engine.players[engine.roundWinner!].isHuman || (over && engine.placements()[0].isHuman);
   if (won && !settings.reducedMotion) result.el.append(confetti());
