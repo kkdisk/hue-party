@@ -36,8 +36,9 @@ try {
   await host.screenshot({ path: `${artifacts}party-lobby.png`, fullPage: true });
 
   const guest = await open(link, { ...devices['iPad Mini'], settings });
-  assert.equal(new URL(guest.url()).hash, '', '讀完就從網址列移除');
   await guest.getByLabel('你的暱稱').fill('小明');
+  // 牌桌程式是另外載入的，畫面出現才代表讀過網址
+  assert.equal(new URL(guest.url()).hash, '', '讀完就從網址列移除');
   await press(guest, '加入房間');
   await text(guest, '.party', '等房主同意');
   await press(host, '同意');
