@@ -43,7 +43,7 @@ npm run test:browser -- phone rewards  # 只跑其中幾項
 
 ![四色派對系統架構圖](doc/architecture.svg)
 
-也可以用瀏覽器打開 [doc/architecture.html](doc/architecture.html)，一步步點選流程動畫或下載 PNG 圖片。
+也可以打開[互動版](https://kkdisk.github.io/hue-party/architecture.html)，一步步點選流程動畫或下載 PNG 圖片（原始檔：`public/architecture.html`）。
 
 ## 授權與聲明
 
