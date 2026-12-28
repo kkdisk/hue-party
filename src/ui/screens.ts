@@ -25,6 +25,7 @@ import {
   levelFor,
 } from '../game/progression';
 import { ACHIEVEMENTS, type CareerStats } from '../game/stats';
+import { avatarEl } from './avatar';
 import { cardEl, cardSvg, HEX } from './card';
 import { button, type DialogHandle, h, openDialog, span } from './dom';
 
@@ -157,7 +158,7 @@ export function setupScreen(
     },
   );
   const note = h('p', { class: 'note' });
-  const lineup = h('p', { class: 'note' });
+  const lineup = h('ul', { class: 'lineup', 'aria-label': '對手' });
   const refresh = () => {
     target.hidden = cfg.mode !== 'classic';
     note.hidden = cfg.mode === 'classic';
@@ -167,10 +168,13 @@ export function setupScreen(
         : cfg.mode === 'quick'
           ? '⚡ 起手 5 張、150 分獲勝，每回合限時 12 秒，時間到自動抽牌。'
           : '💥 每局結束時手牌最多的人出局，撐到最後的人奪冠。';
-    lineup.textContent = `對手：${buildPlayers(cfg)
-      .slice(1)
-      .map((p) => `${p.name}（${PROFILES[p.difficulty].label}）`)
-      .join('、')}`;
+    lineup.replaceChildren(
+      ...buildPlayers(cfg)
+        .slice(1)
+        .map((p) =>
+          h('li', {}, avatarEl(p, 'mini'), span('', p.name), h('small', {}, PROFILES[p.difficulty].label)),
+        ),
+    );
   };
   const set =
     <K extends keyof GameConfig>(key: K) =>
@@ -459,6 +463,8 @@ export function statsDialog(s: CareerStats): void {
   const cells: [string, string | number][] = [
     ['比賽', `${s.gamesWon} 勝 / ${s.gamesPlayed} 場`],
     ['勝率', `${rate}%`],
+    ['目前連勝', `${s.winStreak} 場`],
+    ['最佳連勝', `${s.bestStreak} 場`],
     ['單局', `${s.roundsWon} 勝 / ${s.roundsPlayed} 局`],
     ['單局最高分', s.highestRoundScore],
     ['最高疊加', `+${s.maxStackSeen}`],
@@ -607,6 +613,7 @@ function gainsPanel({ xp, before, after, unlocks }: Gains, equip: (c: Cosmetic) 
 export function resultDialog(
   e: GameEngine,
   gains: Gains,
+  winStreak: number,
   a: { next: () => void; menu: () => void; equip: (c: Cosmetic) => void },
 ): DialogHandle {
   const over = e.phase === 'game_over';
@@ -618,7 +625,7 @@ export function resultDialog(
   const human = ranking.findIndex((p) => p.isHuman) + 1;
   let title = winner.isHuman ? '🎉 你贏了這一局！' : `${winner.name} 贏了這一局`;
   if (over) {
-    if (champion.isHuman) title = '🏆 恭喜奪冠！';
+    if (champion.isHuman) title = winStreak > 1 ? `🏆 奪冠！🔥 ${winStreak} 連勝` : '🏆 恭喜奪冠！';
     else title = out?.isHuman ? `💥 你出局了，第 ${human} 名` : `🏁 ${champion.name} 奪冠`;
   }
   const row = (p: Player, i: number) =>
@@ -626,6 +633,7 @@ export function resultDialog(
       'li',
       { class: `${p.isHuman ? 'me' : ''}${p === out || e.eliminated.includes(p) ? ' out' : ''}` },
       span('place', String(i + 1)),
+      avatarEl(p, 'mini'),
       span('name', p.name),
       span('gain', p === out ? '出局' : p === winner && !single ? `+${e.lastRoundPoints}` : ''),
       span('total', !single ? `${p.score} 分` : p === winner ? '出完了！' : `剩 ${p.hand.length} 張`),

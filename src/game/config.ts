@@ -1,7 +1,7 @@
 /** 開局設定與由設定建立玩家／規則。 */
+import { OPPONENTS } from './characters';
 import { type Difficulty, Player, type Rules } from './engine';
 
-export const AI_NAMES = ['小辣椒', '咕嚕獸', '閃電兔', '阿土伯', 'Bot-9000'];
 export const TARGETS = [200, 350, 500, 750] as const;
 export const MODES = ['single', 'classic', 'quick', 'elimination'] as const;
 export const DIFFICULTIES = ['mixed', 'easy', 'normal', 'hard'] as const;
@@ -119,7 +119,9 @@ export function matchingPreset(cfg: Pick<GameConfig, RuleKey>): RulePresetId | n
 export function buildPlayers(cfg: GameConfig): Player[] {
   const players = [new Player(cfg.name, true)];
   for (let i = 0; i < cfg.aiCount; i++) {
-    players.push(new Player(AI_NAMES[i], false, cfg.difficulty === 'mixed' ? CYCLE[i % 3] : cfg.difficulty));
+    players.push(
+      new Player(OPPONENTS[i].name, false, cfg.difficulty === 'mixed' ? CYCLE[i % 3] : cfg.difficulty),
+    );
   }
   return players;
 }

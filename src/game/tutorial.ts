@@ -11,6 +11,7 @@ import {
   type PlayableColor,
   type Rank,
 } from './cards';
+import { TUTOR } from './characters';
 import { GameEngine, Player } from './engine';
 import { Rng } from './rng';
 
@@ -97,7 +98,7 @@ export class TutorialScript {
 
   buildEngine(name: string): GameEngine {
     const pick = (...keys: Key[]) => keys.map((k) => this.cards[k]);
-    const players = [new Player(name, true), new Player('小老師', false, 'easy')];
+    const players = [new Player(name, true), new Player(TUTOR.name, false, 'easy')];
     const rules = { stacking: false, comboPlay: false, challengeDrawFour: false, targetScore: 1 };
     const e = new GameEngine(players, rules, Rng.seeded(0));
     e.roundNo = 1;

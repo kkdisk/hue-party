@@ -8,7 +8,7 @@ import {
 } from '../app/controller';
 import { type Beat, MAX_BURST } from '../app/director';
 import type { Settings } from '../app/storage';
-import { PROFILES, pickQuip } from '../game/ai';
+import { PROFILES } from '../game/ai';
 import {
   type Card,
   COLOR_NAME,
@@ -17,15 +17,16 @@ import {
   type PlayableColor,
   sortHand,
 } from '../game/cards';
+import { pickQuip, quipCue } from '../game/characters';
 import type { EventKind } from '../game/engine';
 import { Rng } from '../game/rng';
 import { pickRuleTip } from '../game/tips';
+import { avatarEl } from './avatar';
 import { cardEl, cardSvg, HEX, MARK } from './card';
 import { button, type DialogHandle, h, openDialog, span } from './dom';
 import { Fx } from './fx';
 import type { Sound } from './sound';
 
-const AVATAR = ['#ff8a95', '#7fb2f5', '#7edda9', '#ffdd85', '#c9a8ff'];
 const DANGER = new Set<EventKind>(['penalty', 'stack', 'caught', 'eliminated']);
 const LOG_LIMIT = 200;
 /** 每張牌至少露出這麼寬（px）才好點；不夠就分成兩排。 */
@@ -242,13 +243,11 @@ export class TableScreen {
     players.forEach((p, i) => {
       let seat = this.seats.get(p.name);
       if (!seat) {
-        const avatar = span('avatar', [...p.name][0]);
-        avatar.style.background = AVATAR[(p.index - 1) % AVATAR.length];
         const catchBtn = button('抓！', 'red', () => this.game.lastCard(), { class: 'catch' });
         seat = { el: h('div'), count: span('count'), score: span('score'), quip: span('quip'), catchBtn };
         const level = span(`level ${p.difficulty}`, PROFILES[p.difficulty].label);
         seat.el.append(
-          h('div', { class: 'face' }, avatar, seat.count),
+          h('div', { class: 'face' }, avatarEl({ name: p.name, isHuman: false }), seat.count),
           h('div', { class: 'who' }, span('name', p.name), h('div', { class: 'meta' }, level, seat.score)),
           catchBtn,
           seat.quip,
@@ -369,10 +368,10 @@ export class TableScreen {
     else if (ev.kind === 'jump_in') this.stamp('插隊！', name, HEX.blue);
     else if (ev.toast) this.showBanner(ev.toast, DANGER.has(ev.kind));
 
-    const speaker = ['penalty', 'caught', 'skip'].includes(ev.kind) ? (ev.target ?? ev.player) : ev.player;
-    if (speaker !== null && speaker !== HUMAN) {
-      const quip = pickQuip(ev.kind, this.rng);
-      if (quip) this.say(speaker, quip);
+    const cue = quipCue(ev);
+    if (cue && cue.speaker !== HUMAN) {
+      const quip = pickQuip(this.view?.players[cue.speaker]?.name ?? '', cue.kind, this.rng);
+      if (quip) this.say(cue.speaker, quip);
     }
 
     if ((ev.kind === 'play' || ev.kind === 'jump_in') && ev.card) {

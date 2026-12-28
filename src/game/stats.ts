@@ -59,6 +59,9 @@ export interface CareerStats {
   bestCombo: number;
   /** 贏得比賽時，場上「困難」電腦的累計人數。 */
   hardBeaten: number;
+  /** 目前連續贏了幾場；輸一場歸零，沒打完的不算。 */
+  winStreak: number;
+  bestStreak: number;
   xp: number;
   unlocked: string[];
 }
@@ -75,6 +78,8 @@ export const emptyStats = (): CareerStats => ({
   jumpIns: 0,
   bestCombo: 0,
   hardBeaten: 0,
+  winStreak: 0,
+  bestStreak: 0,
   xp: 0,
   unlocked: [],
 });
@@ -125,6 +130,10 @@ export function recordEvent(s: CareerStats, ev: GameEvent, e: GameEngine, human 
 /** 完整的戰績記錄：桌面版規則加上網頁版新增的成就。回傳本次新解鎖的成就。 */
 export function recordCareer(s: CareerStats, ev: GameEvent, e: GameEngine, human = 0): Achievement[] {
   const fresh = recordEvent(s, ev, e, human);
+  if (ev.kind === 'game_end') {
+    s.winStreak = ev.player === human ? s.winStreak + 1 : 0;
+    s.bestStreak = Math.max(s.bestStreak, s.winStreak);
+  }
   if (ev.player === human) {
     if (ev.kind === 'play' || ev.kind === 'jump_in') s.bestCombo = Math.max(s.bestCombo, e.comboCount);
     if (ev.kind === 'game_end')

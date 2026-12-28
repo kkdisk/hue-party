@@ -211,7 +211,7 @@ career.game.onRoundOver = () => {
     result?.close();
     result = null;
   };
-  result = resultDialog(engine, gainsBetween(mark, stats), {
+  result = resultDialog(engine, gainsBetween(mark, stats), stats.winStreak, {
     next: () => {
       close();
       if (over && settings.introRules) setup();

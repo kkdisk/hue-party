@@ -8,7 +8,7 @@ import {
   PLAYABLE_COLORS,
   type PlayableColor,
 } from './cards';
-import { DECK_SIZE, type Difficulty, type EventKind, type GameEngine } from './engine';
+import { DECK_SIZE, type Difficulty, type GameEngine } from './engine';
 import type { Rng } from './rng';
 
 export interface AiProfile {
@@ -47,24 +47,6 @@ export const PROFILES: Record<Difficulty, AiProfile> = {
     noise: 0.5,
   },
 };
-
-const QUIPS: Partial<Record<EventKind, string[]>> = {
-  skip: ['休息一下吧！', '跳過你囉～', '抱歉，借過一下！'],
-  reverse: ['風向變了！', '轉回來囉！', '逆轉局勢！'],
-  stack: ['加倍奉還！', '這鍋我不背！', '驚喜大禮包！'],
-  penalty: ['嗚嗚…太多張了吧', '算你狠！', '手牌要爆啦！'],
-  last_call: ['只剩一張囉！', '準備收工！', '就差一張！'],
-  caught: ['糟了！忘記喊！', '居然被發現了…', '大意了！'],
-  jump_in: ['這張我也有！插隊！', '借我先出！', '手快有、手慢無！'],
-  challenge: ['抓到你偷藏牌了吧！', '別想騙過我的眼睛！', '看招！'],
-  swap: ['你的手牌看起來不錯喔～', '交換一下吧！'],
-  round_end: ['這局我拿下啦！', '承讓承讓～', '太順利了！'],
-};
-
-export function pickQuip(kind: EventKind, rng: Rng): string | null {
-  const options = QUIPS[kind];
-  return options ? rng.choice(options) : null;
-}
 
 export interface AiDecision {
   action: 'play' | 'draw' | 'pass' | 'challenge';

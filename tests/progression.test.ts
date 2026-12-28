@@ -1,4 +1,5 @@
-import { expect, test } from 'vitest';
+import { describe, expect, test } from 'vitest';
+import { OPPONENTS, quipCue } from '../src/game/characters';
 import {
   COSMETICS,
   equipped,
@@ -87,4 +88,53 @@ test('一局定勝負：贏家 0 分也算獲勝，其餘依手牌點數排名',
   expect(e.phase).toBe('game_over');
   expect(e.lastRoundPoints).toBe(0);
   expect(e.placements()[0].name).toBe('P1');
+});
+
+test('連勝：贏了累加、輸了歸零，最佳紀錄保留', () => {
+  const stats = emptyStats();
+  const seen: number[][] = [];
+  for (const winner of [0, 0, 1, 0]) {
+    const last = C('red', '1');
+    const hands = winner === 0 ? [[last]] : [[C('blue', '1')], [last]];
+    const e = rig({ current: winner, hands, rules: { targetScore: 0 } });
+    e.play(winner, last);
+    for (const ev of e.popEvents()) recordCareer(stats, ev, e);
+    seen.push([stats.winStreak, stats.bestStreak]);
+  }
+  expect(seen).toEqual([
+    [1, 1],
+    [2, 2],
+    [0, 2],
+    [1, 2],
+  ]);
+});
+
+describe('角色台詞', () => {
+  test('每位對手在每種時機都有自己的話，而且不和別人重複', () => {
+    const kinds = Object.keys(OPPONENTS[0].lines).sort();
+    const all: string[] = [];
+    for (const c of OPPONENTS) {
+      expect(Object.keys(c.lines).sort()).toEqual(kinds);
+      const lines = Object.values(c.lines).flat();
+      // 半形字算半個；超過 10 個字氣泡會折行
+      for (const text of lines) expect(text.replace(/[ -~]{2}/g, 'x').length, text).toBeLessThanOrEqual(10);
+      all.push(...lines);
+    }
+    expect(new Set(all).size).toBe(all.length);
+  });
+  test('被跳過的人說被跳過的話；質疑失敗不會說抓到了', () => {
+    const skip = C('red', 'skip');
+    const a = rig({ hands: [[skip, C('blue', '1')]] });
+    a.play(0, skip);
+    expect(a.popEvents().map(quipCue).filter(Boolean)).toEqual([{ speaker: 1, kind: 'skip' }]);
+    for (const bluff of [true, false]) {
+      const d4 = C('wild', 'wild4');
+      const hands = [[d4, C(bluff ? 'red' : 'blue', '9')]];
+      const e = rig({ n: 2, hands, rules: { challengeDrawFour: true } });
+      e.play(0, d4, 'blue');
+      e.popEvents();
+      e.challenge(1);
+      expect(quipCue(e.popEvents()[0])).toEqual({ speaker: 1, kind: bluff ? 'challenge' : 'challenge_fail' });
+    }
+  });
 });
