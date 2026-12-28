@@ -24,6 +24,8 @@ export interface TurnClock {
   leftMs: number;
   totalMs: number;
   running: boolean;
+  /** 別人的倒數：只顯示，不發出滴答聲。 */
+  quiet?: boolean;
 }
 
 /** 一位玩家看到的盤面：只有自己的手牌和公開資訊。自己固定是 0 號，其他人依座位順序排下去。 */

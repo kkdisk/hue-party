@@ -1,6 +1,7 @@
 """把字型縮成只含介面用到的字，輸出 woff2。介面新增中文字後需要重跑。
 
-用法：python scripts/subset-fonts.py <jf-openhuninn-2.1.ttf> <Fredoka-Variable.ttf>
+用法：python scripts/subset-fonts.py <jf-openhuninn-2.1.ttf> [Fredoka-Variable.ttf]
+Fredoka 只有英文和數字，不會因為新增中文字而改變，可以省略。
 需要：pip install fonttools brotli
 """
 
@@ -37,4 +38,5 @@ def build(source: str, chars: str, target: str, rename: str | None = None) -> No
 
 
 build(sys.argv[1], "".join(sorted({c for c in text if ord(c) > 0x7F})), "hue-round-tc.woff2", "Hue Round TC")
-build(sys.argv[2], latin, "fredoka.woff2")
+if len(sys.argv) > 2:
+    build(sys.argv[2], latin, "fredoka.woff2")

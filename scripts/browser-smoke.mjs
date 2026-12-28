@@ -1136,7 +1136,16 @@ const JOBS = {
   'rewards-reduced': () => rewards(true),
 };
 const picked = process.argv.length > 2 ? process.argv.slice(2) : Object.keys(JOBS);
-const results = await Promise.allSettled(picked.map((name) => JOBS[name]()));
+// 全部一起開的話，筆電的 CPU 會滿載，點擊和檢查都可能等太久而失敗
+const AT_ONCE = 4;
+const results = [];
+const queue = picked.map((name, i) => [name, i]);
+await Promise.all(
+  Array.from({ length: AT_ONCE }, async () => {
+    for (let job = queue.shift(); job; job = queue.shift())
+      [results[job[1]]] = await Promise.allSettled([JOBS[job[0]]()]);
+  }),
+);
 await browser.close();
 server.close();
 let failed = 0;

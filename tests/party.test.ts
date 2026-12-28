@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RoundResult } from '../src/app/result';
 import { DEFAULT_CONFIG, type GameConfig } from '../src/game/config';
 import { Rng } from '../src/game/rng';
-import { Party, TURN_MS } from '../src/net/party';
+import { HANDOVER_MS, Party, STAND_IN_MS, TURN_MS } from '../src/net/party';
 import { type ClientMessage, PROTO, parseClientMessage, type ServerMessage } from '../src/net/protocol';
 import { RemoteGame } from '../src/net/remote';
 import { CLOSE, HOST } from '../src/net/wire';
@@ -45,6 +45,8 @@ class Room {
   readonly devices = new Map<string, Device>();
   party: Party;
   onSend: (id: string, m: ServerMessage) => void = () => {};
+  /** 鎖屏的裝置：連線還在，但從這個時間起沒有心跳。 */
+  readonly quietSince = new Map<string, number>();
 
   constructor(readonly seed = 1) {
     this.party = this.create();
@@ -60,6 +62,7 @@ class Room {
         this.devices.get(id)!.closed = code;
         this.party.disconnect(id);
       },
+      heardAt: (id: string) => this.quietSince.get(id) ?? Date.now(),
     };
     return new Party(port, Rng.seeded(this.seed), online);
   }
@@ -246,7 +249,7 @@ describe('動作檢查', () => {
     expect(current(devices)).not.toBe(me);
   });
 
-  it('倒數只給輪到的人，演出結束後才開始', () => {
+  it('倒數全桌都看得到，演出結束後才開始；別人的倒數不出聲', () => {
     const { room, devices } = start(['甲']);
     const clocks = devices.map((d) => {
       const seen: unknown[] = [];
@@ -257,7 +260,8 @@ describe('動作檢查', () => {
     const turn = devices.indexOf(current(devices));
     expect(clocks[turn]).toHaveLength(1);
     expect(clocks[turn][0]).toMatchObject({ totalMs: TURN_MS, running: true });
-    expect(clocks[1 - turn]).toHaveLength(0);
+    expect(clocks[turn][0]).toMatchObject({ quiet: false });
+    expect(clocks[1 - turn][0]).toMatchObject({ totalMs: TURN_MS, quiet: true });
   });
 
   it('漏掉更新時會自動重新同步', () => {
@@ -270,6 +274,147 @@ describe('動作檢查', () => {
     room.devices.set(other.id, other);
     room.run(TURN_MS + 5000);
     expect(other.game.view()).toMatchObject({ deckCount: me.game.view()!.deckCount });
+  });
+});
+
+describe('斷線、代打和換房主', () => {
+  const current = (devices: Device[]) => devices.find((d) => d.game.view()!.myTurn)!;
+  const absent = (d: Device) => d.lobby!.absent;
+
+  it('斷線 15 秒後由電腦代打，回來就交還並重新倒數', () => {
+    const { room, devices } = start(['甲']);
+    room.run(3000);
+    const gone = current(devices);
+    const stay = devices.find((d) => d !== gone)!;
+    const { rev } = room.party.save();
+    room.party.disconnect(gone.id);
+    room.devices.delete(gone.id);
+    expect(absent(stay)).toMatchObject([{ state: 'offline' }]);
+    room.run(STAND_IN_MS - 500);
+    expect(room.party.save().rev).toBe(rev);
+    room.run(8000);
+    expect(absent(stay)).toMatchObject([{ state: 'auto' }]);
+    expect(room.party.save().rev).toBeGreaterThan(rev);
+    const back = room.add(gone.id).join();
+    expect(absent(stay)).toEqual([]);
+    expect(back.game.view()!.players[0].name).toBe(gone.id);
+    room.run(2000);
+    if (back.game.view()!.myTurn) expect(room.party.save().deadline).not.toBeNull();
+  });
+
+  it('不到 15 秒就回來，不會代打，倒數也不會重來', () => {
+    const { room, devices } = start(['甲']);
+    room.run(3000);
+    const me = current(devices);
+    const { deadline, rev } = room.party.save();
+    room.party.disconnect(me.id);
+    room.run(5000);
+    me.join();
+    room.run(5000);
+    expect(room.party.save()).toMatchObject({ deadline, rev });
+  });
+
+  it('手機鎖屏、連線沒斷：倒數結束後由電腦代打，直到本人送出訊息', () => {
+    const { room, devices } = start(['甲']);
+    room.run(3000);
+    const me = current(devices);
+    const other = devices.find((d) => d !== me)!;
+    room.quietSince.set(me.id, Date.now());
+    room.run(TURN_MS + 2000);
+    expect(absent(other)).toMatchObject([{ state: 'auto' }]);
+    expect(me.lobby!.away).toBe(true);
+    room.quietSince.clear();
+    me.send({ t: 'sync' });
+    expect(absent(other)).toEqual([]);
+    expect(me.lobby!.away).toBe(false);
+  });
+
+  it('全部的人都鎖屏時停住，電腦不會自己打完', () => {
+    const { room, devices } = start(['甲'], {}, 1);
+    room.run(3000);
+    for (const d of devices) room.quietSince.set(d.id, Date.now());
+    room.run(10 * 60_000);
+    const { rev } = room.party.save();
+    room.run(60_000);
+    expect(room.party.save().rev).toBe(rev);
+    room.quietSince.clear();
+    devices[1].send({ t: 'sync' });
+    room.run(TURN_MS + 5000);
+    expect(room.party.save().rev).toBeGreaterThan(rev);
+  });
+
+  it('房主斷線 1 分鐘後換人，原房主回來也不會搶回去', () => {
+    const { room, host, guest } = start(['甲', '乙']);
+    room.party.disconnect(HOST);
+    room.run(HANDOVER_MS - 1000);
+    expect(guest.lobby!.isHost).toBe(false);
+    room.run(1500);
+    expect(guest.lobby!.isHost).toBe(true);
+    expect(guest.hints.at(-1)).toMatch('由你當房主');
+    host.join();
+    expect(host.lobby!.isHost).toBe(false);
+    expect(host.lobby!.members.every((m) => m.id === null)).toBe(true);
+    const late = room.add('丙').join();
+    manage(host, { op: 'approve', id: '丙' });
+    expect(late.lobby!.approved).toBe(false);
+    manage(guest, { op: 'approve', id: '丙' });
+    expect(late.lobby!.approved).toBe(true);
+    manage(guest, { op: 'remove', id: HOST });
+    expect(host.closed).toBe(CLOSE.kicked);
+  });
+
+  it('房主按離開就馬上換人，座位由電腦打完', () => {
+    const { room, host, guest } = start(['甲']);
+    room.run(3000);
+    host.send({ t: 'leave' });
+    expect(guest.lobby).toMatchObject({ isHost: true, absent: [{ name: HOST, state: 'auto' }] });
+    const pick = Rng.seeded(3);
+    for (let i = 0; i < 20_000 && !guest.result; i++) {
+      room.run(50);
+      if (pick.random() < 0.3) playStep(guest, pick);
+    }
+    expect(guest.result!.over).toBe(true);
+  });
+
+  it('所有人都按離開：房間結束，還在等的人也收到通知', () => {
+    const { room, host, guest } = start(['甲']);
+    const waiting = room.add('乙').join();
+    guest.send({ t: 'leave' });
+    expect(room.party.ended).toBe(false);
+    host.send({ t: 'leave' });
+    expect(room.party.ended).toBe(true);
+    expect(waiting.closed).toBe(CLOSE.gone);
+    expect(room.party.save().match).toBeNull();
+  });
+
+  it('打牌的人都斷線，只剩等下一場的人：牌局結束，換他管理', () => {
+    const { room, host, devices } = start(['甲']);
+    const waiting = room.add('乙').join();
+    manage(host, { op: 'approve', id: '乙' });
+    for (const d of devices) room.party.disconnect(d.id);
+    room.run(HANDOVER_MS + 500);
+    expect(waiting.lobby).toMatchObject({ playing: false, seated: false, isHost: true });
+  });
+
+  it('休眠時才斷線的人，醒來後一樣會被代打', () => {
+    const { room, host } = start(['甲']);
+    room.run(3000);
+    room.sleep([HOST]);
+    room.run(STAND_IN_MS + 500);
+    expect(absent(host)).toEqual([{ name: '甲', state: 'auto' }]);
+  });
+
+  it('房號只在等候室有效，核准前看不到', () => {
+    const room = new Room();
+    const host = room.add(HOST).join();
+    expect(room.party.wantsCode).toBe(true);
+    room.party.setCode('012345');
+    expect(host.lobby!.code).toBe('012345');
+    expect(room.add('甲').join().lobby!.code).toBeNull();
+    manage(host, { op: 'approve', id: '甲' });
+    manage(host, { op: 'start', config: DEFAULT_CONFIG, bots: 0 });
+    expect(room.party.wantsCode).toBe(false);
+    expect(host.lobby!.code).toBeNull();
   });
 });
 
@@ -317,8 +462,7 @@ describe('進出房間', () => {
     for (const d of devices) room.party.disconnect(d.id);
     vi.advanceTimersByTime(10 * 60_000);
     for (const d of devices) d.join();
-    const { wakeAt } = room.party.save();
-    expect(wakeAt! - Date.now()).toBe(TURN_MS);
+    expect(room.party.wakeAt! - Date.now()).toBe(TURN_MS);
   });
 
   it('暱稱不重複、不冒用電腦角色，也不接受看不見的字', () => {

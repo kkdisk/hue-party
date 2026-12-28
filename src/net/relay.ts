@@ -1,7 +1,7 @@
 /** 經由 Cloudflare Worker 轉送的連線：加密、心跳和自動重連。程式在 worker/。 */
 import type { Sealer } from './invite';
 import type { Transport, TransportEvents } from './transport';
-import { CLOSE, type ClientFrame, handshake, PING, PONG, type RelayFrame, type Role } from './wire';
+import { CLOSE, type ClientFrame, handshake, PING, PONG, type RelayFrame, type Role, TOKEN } from './wire';
 
 /** 在自己的電腦開發時，改連 worker/ 的本機測試版。 */
 export const relayUrl = (hostname = location.hostname): string =>
@@ -177,6 +177,19 @@ function parseFrame(data: unknown): RelayFrame | null {
     return typeof frame?.t === 'string' ? frame : null;
   } catch {
     return null;
+  }
+}
+
+/** 用 6 位數房號查房間代碼。 */
+export async function findRoom(url: string, code: string): Promise<string | 'unknown' | 'busy' | 'offline'> {
+  try {
+    const signal = AbortSignal.timeout(8000);
+    const res = await fetch(`${url.replace(/^ws/, 'http')}/code/${code}`, { signal, cache: 'no-store' });
+    if (res.status === 404) return 'unknown';
+    const room = res.ok ? await res.text() : '';
+    return TOKEN.test(room) ? room : 'busy';
+  } catch {
+    return 'offline';
   }
 }
 

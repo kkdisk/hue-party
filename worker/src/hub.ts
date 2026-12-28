@@ -10,13 +10,16 @@ import {
   PROTOCOL,
   type RelayFrame,
 } from '../../src/net/wire';
+import type { RoomCode } from './code';
 import type { Room } from './room';
 import type { Table } from './table';
 
 export interface Env {
   ROOMS: DurableObjectNamespace<Room>;
   TABLES: DurableObjectNamespace<Table>;
+  CODES: DurableObjectNamespace<RoomCode>;
   JOIN_LIMIT: RateLimit;
+  CODE_LIMIT: RateLimit;
   /** 可以使用中繼站的網站，以空白分隔。 */
   ALLOWED_ORIGINS: string;
   STALE_SECONDS: number;
@@ -52,7 +55,6 @@ export function refuse(code: number): Response {
 /** 跟著連線保存，房間休眠後醒來仍讀得到。 */
 interface Member {
   id: string;
-  joined: number;
   lastData: number;
 }
 
@@ -75,13 +77,14 @@ export abstract class Hub extends DurableObject<Env> {
     return null;
   }
   /** 已經可以傳訊息給這個人了。 */
-  protected abstract joined(id: string): void | Promise<void>;
+  protected abstract joined(id: string, room: string): void | Promise<void>;
   protected abstract received(ws: WebSocket, id: string, raw: string): void | Promise<void>;
-  /** 這個人已經離開；被自己的新連線取代時不會呼叫。 */
-  protected abstract left(id: string): void;
+  /** 這個人已經離開；被自己的新連線取代時不會呼叫。since 是最後一次有消息的時間。 */
+  protected abstract left(id: string, since: number): void;
 
   async fetch(request: Request): Promise<Response> {
-    const id = new URL(request.url).searchParams.get('id')!;
+    const query = new URL(request.url).searchParams;
+    const id = query.get('id')!;
     const old = this.find(id);
     const guests = this.members().filter((m) => m.id !== HOST).length;
     const problem = !old && id !== HOST && guests >= MAX_GUESTS ? CLOSE.full : this.admit(id);
@@ -91,8 +94,8 @@ export abstract class Hub extends DurableObject<Env> {
     const { 0: client, 1: server } = new WebSocketPair();
     this.ctx.acceptWebSocket(server);
     const now = Date.now();
-    server.serializeAttachment({ id, joined: now, lastData: now } satisfies Member);
-    await this.joined(id);
+    server.serializeAttachment({ id, lastData: now } satisfies Member);
+    await this.joined(id, query.get('room')!);
     return upgraded(client);
   }
 
@@ -124,11 +127,16 @@ export abstract class Hub extends DurableObject<Env> {
     const now = Date.now();
     const members = this.members();
     const idle = members.every((m) => now - m.lastData > this.env.IDLE_SECONDS * 1000);
-    for (const { ws, joined } of members) {
-      const heard = this.ctx.getWebSocketAutoResponseTimestamp(ws)?.getTime() ?? joined;
-      if (idle) this.drop(ws, CLOSE.idle);
-      else if (now - heard > this.env.STALE_SECONDS * 1000) this.drop(ws, CLOSE.stale);
+    for (const member of members) {
+      const heard = this.heardFrom(member);
+      if (idle) this.drop(member.ws, CLOSE.idle);
+      else if (now - heard > this.env.STALE_SECONDS * 1000) this.drop(member.ws, CLOSE.stale, heard);
     }
+  }
+
+  /** 最後一次收到訊息或心跳的時間。 */
+  protected heardFrom({ ws, lastData }: Member & { ws: WebSocket }): number {
+    return Math.max(lastData, this.ctx.getWebSocketAutoResponseTimestamp(ws)?.getTime() ?? 0);
   }
 
   protected get sweepMs(): number {
@@ -166,10 +174,10 @@ export abstract class Hub extends DurableObject<Env> {
     bye(ws, code);
   }
 
-  protected drop(ws: WebSocket, code: number): void {
+  protected drop(ws: WebSocket, code: number, since = Date.now()): void {
     const member = this.memberOf(ws);
     this.retire(ws, code);
-    if (member) this.left(member.id);
+    if (member) this.left(member.id, since);
   }
 
   private spend(ws: WebSocket): boolean {

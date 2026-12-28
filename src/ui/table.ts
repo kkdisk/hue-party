@@ -17,6 +17,7 @@ import { pickQuip, quipCue, TUTOR } from '../game/characters';
 import type { EventKind } from '../game/engine';
 import { Rng } from '../game/rng';
 import { pickRuleTip } from '../game/tips';
+import type { Absence } from '../net/protocol';
 import { avatarEl } from './avatar';
 import { cardEl, cardSvg, HEX, MARK } from './card';
 import { button, type DialogHandle, h, openDialog, span } from './dom';
@@ -35,6 +36,7 @@ interface Seat {
   count: HTMLElement;
   score: HTMLElement;
   quip: HTMLElement;
+  absent: HTMLElement;
   catchBtn: HTMLButtonElement;
   quipTimer?: number;
 }
@@ -70,6 +72,8 @@ export class TableScreen {
   private readonly seats = new Map<string, Seat>();
   private readonly cards = new Map<number, HTMLElement>();
   private view: TableView | null = null;
+  /** 多人連線時不在的人，以暱稱對應座位。 */
+  private absent = new Map<string, Absence['state']>();
   private choice: DialogHandle | null = null;
   private combo = { player: -1, count: 0 };
   private bannerTimer = 0;
@@ -244,7 +248,14 @@ export class TableScreen {
       let seat = this.seats.get(p.name);
       if (!seat) {
         const catchBtn = button('抓！', 'red', () => this.game.lastCard(), { class: 'catch' });
-        seat = { el: h('div'), count: span('count'), score: span('score'), quip: span('quip'), catchBtn };
+        seat = {
+          el: h('div'),
+          count: span('count'),
+          score: span('score'),
+          quip: span('quip'),
+          absent: span('absent'),
+          catchBtn,
+        };
         const level = span(`level ${p.difficulty}`, PROFILES[p.difficulty].label);
         seat.el.append(
           h('div', { class: 'face' }, avatarEl(p), seat.count),
@@ -255,6 +266,7 @@ export class TableScreen {
             h('div', { class: 'meta' }, !p.isHuman && level, seat.score),
           ),
           catchBtn,
+          seat.absent,
           seat.quip,
         );
         this.seats.set(p.name, seat);
@@ -269,6 +281,20 @@ export class TableScreen {
       seat.score.hidden = !scored; // 一局定勝負與教學不計分
       seat.catchBtn.hidden = !p.vulnerable;
     });
+    this.renderAbsent();
+  }
+
+  setAbsent(list: readonly Absence[]): void {
+    this.absent = new Map(list.map(({ name, state }) => [name, state]));
+    this.renderAbsent();
+  }
+
+  private renderAbsent(): void {
+    for (const [name, seat] of this.seats) {
+      const state = this.absent.get(name);
+      seat.absent.hidden = !state;
+      seat.absent.textContent = state === 'auto' ? '🤖 代打' : state ? '📵 斷線' : '';
+    }
   }
 
   private renderHand(): void {
@@ -507,7 +533,7 @@ export class TableScreen {
     this.showCoachTip(tip.text);
   }
 
-  private showCoachTip(text: string): void {
+  showCoachTip(text: string): void {
     this.hint.textContent = text;
     this.hint.classList.add('coach', 'show');
     clearTimeout(this.hintTimer);
@@ -525,13 +551,13 @@ export class TableScreen {
     const tick = () => {
       const left = c.running ? Math.max(0, end - Date.now()) : c.leftMs;
       const seconds = Math.ceil(left / 1000);
-      if (c.running && seconds !== this.lastTick && seconds > 0) {
+      if (c.running && !c.quiet && seconds !== this.lastTick && seconds > 0) {
         this.lastTick = seconds;
         if (seconds <= TICK_FROM) this.sound.play('tick', { rate: seconds <= 3 ? 1.5 : 1 });
       }
       this.clock.textContent = String(seconds);
       this.clock.style.setProperty('--left', `${(left / c.totalMs) * 360}deg`);
-      this.clock.classList.toggle('urgent', left <= 3000);
+      this.clock.classList.toggle('urgent', !c.quiet && left <= 3000);
     };
     tick();
     if (c.running) this.clockTimer = window.setInterval(tick, 100);

@@ -64,7 +64,7 @@ export class RemoteGame implements TableGame {
     const { clock, result } = this;
     if (clock) {
       const leftMs = Math.min(clock.totalMs, Math.max(0, clock.endsAt - Date.now()));
-      this.onClock({ leftMs, totalMs: clock.totalMs, running: true });
+      this.onClock({ leftMs, totalMs: clock.totalMs, running: true, quiet: !this.latest?.myTurn });
     }
     clearTimeout(this.resultTimer);
     if (result) this.resultTimer = setTimeout(() => this.onResult(result), ROUND_END_DELAY_MS);

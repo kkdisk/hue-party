@@ -16,7 +16,7 @@ import { type Cosmetic, equipped, gainsBetween, type Progress } from './game/pro
 import { saveGame } from './game/save';
 import { emptyStats } from './game/stats';
 import { setCardBack } from './ui/card';
-import type { DialogHandle } from './ui/dom';
+import { button, type DialogHandle, h, openDialog } from './ui/dom';
 import { confetti } from './ui/fx';
 import {
   helpDialog,
@@ -104,6 +104,10 @@ function menu(): void {
           }
         : null,
       tutorial: startTutorial,
+      party: () => {
+        history.replaceState(null, '', '?party'); // 重新整理後還能回到房間
+        openParty();
+      },
       newcomer: !settings.tutorialSeen && stats.roundsPlayed === 0 && !live,
       xp: stats.xp,
       looks: () =>
@@ -115,6 +119,31 @@ function menu(): void {
       settings: openSettings,
       help: helpDialog,
     }),
+  );
+}
+
+/** 多人連線的程式另外打包，單人玩家不會下載。 */
+function openParty(): void {
+  void import('./ui/party').then(
+    ({ openParty }) =>
+      openParty({
+        settings,
+        sound,
+        persist,
+        show,
+        openSettings,
+        setTable: (table) => {
+          partyTable = table;
+        },
+      }),
+    // 沒有網路，或網站剛更新、舊檔案已經不在了
+    () => {
+      const dialog = openDialog(
+        { title: '📡 連不上' },
+        h('p', {}, '請檢查網路，再重新整理一次。'),
+        button('知道了', 'yellow', () => dialog.close(), { class: 'big', autofocus: true }),
+      );
+    },
   );
 }
 
@@ -298,17 +327,4 @@ if (saved) {
 applyLooks();
 menu();
 
-// 多人連線還在開發：主選單沒有入口，只能從 ?party 進來。程式另外打包，單人玩家不會下載
-if (new URLSearchParams(location.search).has('party'))
-  void import('./ui/party').then(({ openParty }) =>
-    openParty({
-      settings,
-      sound,
-      persist,
-      show,
-      openSettings,
-      setTable: (table) => {
-        partyTable = table;
-      },
-    }),
-  );
+if (new URLSearchParams(location.search).has('party')) openParty();

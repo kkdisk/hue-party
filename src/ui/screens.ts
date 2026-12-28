@@ -35,6 +35,8 @@ export interface MenuActions {
   start: () => void;
   resume: (() => void) | null;
   tutorial: () => void;
+  /** 多人連線。 */
+  party: () => void;
   /** 沒玩過的人：把教學放在顯眼的位置。 */
   newcomer: boolean;
   xp: number;
@@ -77,6 +79,7 @@ export function menuScreen(a: MenuActions): HTMLElement {
     a.resume && button('▶ 繼續牌局', 'green', a.resume, { class: 'big' }),
     button(a.resume ? '🆕 開新的一場' : '▶ 開始遊戲', 'yellow', a.start, { class: 'big' }),
     a.newcomer && button('📖 第一次玩？先看教學', 'green', a.tutorial, { class: 'big' }),
+    button('👥 一起玩（beta）', 'blue', a.party, { class: 'big' }),
     levelBar(levelFor(a.xp)),
     h(
       'div',
@@ -143,14 +146,11 @@ const RULES = [
   ['drawToMatch', '🎯 抽到能出為止', '沒牌可出時連抽，最多 5 張'],
 ] as const;
 
-export function setupScreen(
-  initial: GameConfig,
-  start: (c: GameConfig) => void,
-  back: () => void,
-  tip = '',
-): HTMLElement {
-  const cfg: GameConfig = { ...initial };
-  const name = h('input', { type: 'text', id: 'name', maxlength: 12, value: cfg.name, autocomplete: 'off' });
+/** 模式、規則和電腦的選項；直接修改 cfg。單人開局和多人等候室共用。 */
+export function configFields(
+  cfg: GameConfig,
+  bots: { label: string; options: readonly number[] },
+): { basics: HTMLElement[]; details: HTMLElement[] } {
   const target = choices(
     '目標分數',
     TARGETS.map((t) => [t, String(t)] as const),
@@ -227,21 +227,8 @@ export function setupScreen(
   );
   syncPresets();
   refresh();
-  return h(
-    'main',
-    { class: 'setup' },
-    h(
-      'form',
-      {
-        class: 'panel',
-        onSubmit: (ev) => {
-          ev.preventDefault();
-          start(sanitizeConfig({ ...cfg, name: name.value }));
-        },
-      },
-      h('h2', {}, '🎴 開局設定'),
-      tip && h('p', { class: 'tip' }, tip),
-      h('div', { class: 'field' }, h('label', { for: 'name' }, '暱稱'), name),
+  return {
+    basics: [
       choices<GameConfig['mode']>(
         '遊戲模式',
         [
@@ -256,11 +243,13 @@ export function setupScreen(
       note,
       target,
       choices(
-        '電腦人數',
-        [1, 2, 3, 4, 5].map((n) => [n, String(n)] as const),
+        bots.label,
+        bots.options.map((n) => [n, String(n)] as const),
         cfg.aiCount,
         set('aiCount'),
       ),
+    ],
+    details: [
       choices<GameConfig['difficulty']>(
         '電腦難度',
         [
@@ -280,6 +269,36 @@ export function setupScreen(
         presetRow,
         h('div', { class: 'toggles' }, ...ruleToggles),
       ),
+    ],
+  };
+}
+
+export function setupScreen(
+  initial: GameConfig,
+  start: (c: GameConfig) => void,
+  back: () => void,
+  tip = '',
+): HTMLElement {
+  const cfg: GameConfig = { ...initial };
+  const name = h('input', { type: 'text', id: 'name', maxlength: 12, value: cfg.name, autocomplete: 'off' });
+  const { basics, details } = configFields(cfg, { label: '電腦人數', options: [1, 2, 3, 4, 5] });
+  return h(
+    'main',
+    { class: 'setup' },
+    h(
+      'form',
+      {
+        class: 'panel',
+        onSubmit: (ev) => {
+          ev.preventDefault();
+          start(sanitizeConfig({ ...cfg, name: name.value }));
+        },
+      },
+      h('h2', {}, '🎴 開局設定'),
+      tip && h('p', { class: 'tip' }, tip),
+      h('div', { class: 'field' }, h('label', { for: 'name' }, '暱稱'), name),
+      ...basics,
+      ...details,
       h(
         'div',
         { class: 'row end' },

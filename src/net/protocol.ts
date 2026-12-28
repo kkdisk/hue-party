@@ -30,6 +30,8 @@ export type ClientMessage =
   /** rev 是玩家看到的盤面版本。 */
   | { t: 'act'; rev: number; action: Action }
   | { t: 'sync' }
+  /** 自己按了離開：不會再回來，座位馬上交給電腦。 */
+  | { t: 'leave' }
   | { t: 'manage'; manage: Manage };
 
 export interface LobbyMember {
@@ -42,11 +44,30 @@ export interface LobbyMember {
   id: string | null;
 }
 
+/** 牌局中不在的真人。offline 是剛斷線；auto 是已經由電腦代打。 */
+export interface Absence {
+  name: string;
+  state: 'offline' | 'auto';
+}
+
 /** 可以直接轉成 JSON 的盤面。 */
 export type WireView = Omit<TableView, 'usable'> & { usable: number[] };
 
 export type ServerMessage =
-  | { t: 'lobby'; approved: boolean; isHost: boolean; playing: boolean; members: LobbyMember[] }
+  | {
+      t: 'lobby';
+      approved: boolean;
+      isHost: boolean;
+      playing: boolean;
+      /** 自己在目前（或剛結束）的牌局裡有座位。 */
+      seated: boolean;
+      /** 裁判以為自己不在，正在代打；人在的話就送 sync。 */
+      away: boolean;
+      /** 6 位數房號；開局後失效，所以是 null。 */
+      code: string | null;
+      absent: Absence[];
+      members: LobbyMember[];
+    }
   | {
       t: 'update';
       rev: number;
@@ -54,7 +75,7 @@ export type ServerMessage =
       full: boolean;
       events: GameEvent[];
       view: WireView;
-      /** 只有輪到自己時才有。 */
+      /** 輪到真人時的倒數，全桌都看得到。 */
       clock: Pick<TurnClock, 'leftMs' | 'totalMs'> | null;
       /** 一局結束時的結算。 */
       result: RoundResult | null;
@@ -88,7 +109,7 @@ function parseManage(v: unknown): Manage | null {
 /** 檢查玩家送來的內容，格式不對就回傳 null。 */
 export function parseClientMessage(v: unknown): ClientMessage | null {
   if (!isRecord(v)) return null;
-  if (v.t === 'sync') return { t: 'sync' };
+  if (v.t === 'sync' || v.t === 'leave') return { t: v.t };
   if (v.t === 'hello')
     return isIndex(v.proto) && typeof v.name === 'string' && v.name.length <= 100
       ? { t: 'hello', proto: v.proto, name: v.name }

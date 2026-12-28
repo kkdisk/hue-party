@@ -6,12 +6,19 @@
   min-height: 100dvh;
   padding: 16px;
 }
+.party .hosting,
 .party .panel {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 12px;
+}
+.party .panel {
   width: min(100%, 520px);
 }
+.party [hidden] {
+  display: none;
+}
+.party .hosting > *,
 .party .panel > * {
   margin: 0;
 }
@@ -22,19 +29,43 @@
   width: min(100%, 240px);
   margin: 0 auto;
 }
-.party .people {
+.party .hosting p {
+  margin: 0;
+}
+.party .code {
+  font-size: 2.4rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-align: center;
+}
+.party .code-input {
+  flex: 1;
+  min-width: 0;
+  letter-spacing: 0.12em;
+}
+.party details > summary {
+  min-height: 44px;
+  padding: 10px 0;
+  font-weight: 600;
+  cursor: pointer;
+}
+.party details[open] {
+  display: grid;
+  gap: 12px;
+}
+.people {
   display: grid;
   gap: 8px;
   padding: 0;
   list-style: none;
 }
-.party .people li {
+.people li {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
-.party .people li > span {
+.people li > span {
   flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;

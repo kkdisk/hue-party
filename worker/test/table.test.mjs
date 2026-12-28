@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { CLOSE, HOST, peerIdOf, roomIdOf } from '../../src/net/wire.ts';
-import { connect, newKey, startServer } from './helpers.mjs';
+import { connect, newKey, ORIGIN, startServer } from './helpers.mjs';
 
 const PROTO = 1;
 let server;
@@ -161,4 +161,48 @@ test('玩家離線會通知其他人，身分是 HOST 的只有房主', async ()
   guest.ws.close();
   await host.until((m) => m.lobby.members.some((x) => !x.online));
   assert.equal(host.lobby.members.find((x) => x.isHost).id, HOST);
+});
+
+const lookup = (code) => fetch(new URL(`/code/${code}`, server.url), { headers: { origin: ORIGIN } });
+
+test('用房號找得到房間；開局後失效', async () => {
+  const { room, host, guest } = await openTable();
+  await host.until((m) => m.lobby.code);
+  const { code } = host.lobby;
+  assert.match(code, /^\d{6}$/);
+  const found = await lookup(code);
+  assert.equal(await found.text(), room);
+  assert.equal(found.headers.get('access-control-allow-origin'), ORIGIN);
+  host.manage({ op: 'start', config: { mode: 'single' }, bots: 0 });
+  await Promise.all([host.until((m) => m.update), guest.until((m) => m.lobby.playing)]);
+  let status = 200;
+  for (let i = 0; i < 20 && status !== 404; i++) {
+    ({ status } = await lookup(code));
+    await new Promise((ok) => setTimeout(ok, 50));
+  }
+  assert.equal(status, 404);
+  const other = await fetch(new URL(`/code/${code}`, server.url), {
+    headers: { origin: 'https://evil.example' },
+  });
+  assert.equal(other.status, 403);
+});
+
+test('房主離開就換人；所有人離開後房間和房號馬上消失', async () => {
+  const { room, host, guest } = await openTable();
+  await host.until((m) => m.lobby.code);
+  const { code } = host.lobby;
+  host.say({ t: 'leave' });
+  await guest.until((m) => m.lobby.isHost);
+  guest.say({ t: 'leave' });
+  await guest.closed;
+  await new Promise((ok) => setTimeout(ok, 300));
+  assert.equal((await lookup(code)).status, 404);
+  const late = await connect(room, 'guest', newKey(), { server, path: 'table' });
+  assert.equal(await late.closed, CLOSE.gone);
+});
+
+test('亂猜房號會被擋下', async () => {
+  const codes = Array.from({ length: 80 }, (_, i) => String(900000 + i));
+  const replies = await Promise.all(codes.map(async (code) => (await lookup(code)).status));
+  assert.ok(replies.includes(429), replies.join());
 });

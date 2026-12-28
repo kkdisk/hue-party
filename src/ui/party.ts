@@ -3,18 +3,18 @@ import './party.css';
 import type { RoundResult } from '../app/result';
 import { isVictory } from '../app/result';
 import type { Settings } from '../app/storage';
-import type { GameConfig, Mode } from '../game/config';
+import type { GameConfig } from '../game/config';
 import { newToken, plainSealer, readTable, tableLink } from '../net/invite';
 import { type ClientMessage, MAX_SEATS, type Manage, PROTO, type ServerMessage } from '../net/protocol';
 import { CLOSED_TEXT } from '../net/reasons';
-import { RelayTransport, relayUrl } from '../net/relay';
+import { findRoom, RelayTransport, relayUrl } from '../net/relay';
 import { RemoteGame } from '../net/remote';
 import { HOST, type Role, roomIdOf } from '../net/wire';
 import { keepAwake, onWake } from './awake';
 import { button, type DialogHandle, h, openDialog } from './dom';
 import { confetti } from './fx';
 import { qrImage } from './qr';
-import { choices, resultSummary } from './screens';
+import { configFields, resultSummary } from './screens';
 import type { Sound } from './sound';
 import { TableScreen } from './table';
 
@@ -39,12 +39,6 @@ interface Session {
 type Lobby = Extract<ServerMessage, { t: 'lobby' }>;
 
 const SESSION_KEY = 'hue-party:party:v1';
-const MODES: readonly (readonly [Mode, string])[] = [
-  ['single', '一局定勝負'],
-  ['quick', '快速局'],
-  ['classic', '經典'],
-  ['elimination', '淘汰賽'],
-];
 const page = () => location.origin + location.pathname;
 
 function loadSession(): Session | null {
@@ -55,8 +49,14 @@ function loadSession(): Session | null {
   }
 }
 
-/** 離開房間：重新載入最單純，連線和計時全部清掉。 */
-function leave(): void {
+const FIND_FAILED = {
+  unknown: '找不到這個房號。請再看一次數字；已經開局的房間要用 QR code 或連結加入。',
+  busy: '試太多次了，請等 1 分鐘再試。',
+  offline: '連不到伺服器，請檢查網路。',
+};
+
+/** 回主選單：重新載入最單純，連線和計時全部清掉。 */
+function goHome(): void {
   sessionStorage.removeItem(SESSION_KEY);
   location.replace(page());
 }
@@ -79,23 +79,40 @@ function welcome(shell: PartyShell, invited: string | null): HTMLElement {
     value: shell.settings.lastConfig.name,
     autocomplete: 'off',
   });
-  const go = button(
-    invited ? '🙋 加入房間' : '🏠 開房間',
-    'yellow',
-    async () => {
-      go.disabled = true;
-      const key = newToken();
-      const session: Session = {
-        role: invited ? 'guest' : 'host',
-        room: invited ?? (await roomIdOf(key)),
-        key,
-        name: name.value,
-      };
-      sessionStorage.setItem(SESSION_KEY, JSON.stringify(session));
-      enter(shell, session);
-    },
-    { class: 'big' },
-  );
+  const note = h('p', { role: 'alert' });
+  const join = (session: Session) => {
+    sessionStorage.setItem(SESSION_KEY, JSON.stringify(session));
+    enter(shell, session);
+  };
+  const asGuest = (room: string) => join({ role: 'guest', room, key: newToken(), name: name.value });
+  const open = async () => {
+    const key = newToken();
+    join({ role: 'host', room: await roomIdOf(key), key, name: name.value });
+  };
+  const code = h('input', {
+    type: 'text',
+    id: 'party-code',
+    class: 'code-input',
+    inputmode: 'numeric',
+    maxlength: 7,
+    placeholder: '6 位數',
+    autocomplete: 'off',
+  });
+  const find = h('button', { type: 'submit', class: 'btn green' }, '🙋 加入');
+  const byCode = async (ev: Event) => {
+    ev.preventDefault();
+    const digits = code.value.normalize('NFKC').replace(/\D/g, '');
+    if (digits.length !== 6) {
+      note.textContent = '房號是 6 個數字。';
+      return;
+    }
+    find.disabled = true;
+    note.textContent = '⏳ 找房間中…';
+    const room = await findRoom(relayUrl(), digits);
+    find.disabled = false;
+    if (room === 'unknown' || room === 'busy' || room === 'offline') note.textContent = FIND_FAILED[room];
+    else asGuest(room);
+  };
   return h(
     'main',
     { class: 'party' },
@@ -111,7 +128,18 @@ function welcome(shell: PartyShell, invited: string | null): HTMLElement {
         h('li', {}, '暱稱和牌局會傳到雲端，由雲端裁判發牌。大家離開 30 分鐘後就會刪除。'),
         h('li', {}, '同房的人看得到你的暱稱，看不到你的手牌。'),
       ),
-      h('div', { class: 'row end' }, button('🏠 主選單', 'white', leave), go),
+      invited
+        ? button('🙋 加入房間', 'yellow', () => asGuest(invited), { class: 'big' })
+        : button('🏠 開房間', 'yellow', open, { class: 'big' }),
+      !invited &&
+        h(
+          'form',
+          { onSubmit: byCode },
+          h('label', { for: 'party-code' }, '或輸入朋友的房號'),
+          h('div', { class: 'row' }, code, find),
+        ),
+      note,
+      h('div', { class: 'row end' }, button('🏠 主選單', 'white', goHome)),
     ),
   );
 }
@@ -125,6 +153,13 @@ function enter(shell: PartyShell, session: Session): void {
     saveSettings: shell.persist,
   });
   let dialog: DialogHandle | null = null;
+  let leaving = false;
+  /** 告訴裁判不會再回來，座位和房主才能馬上交出去。 */
+  const leave = () => {
+    leaving = true;
+    say({ t: 'leave' });
+    setTimeout(goHome, 200); // 等訊息送出去
+  };
   const closeDialog = () => {
     dialog?.close();
     dialog = null;
@@ -138,9 +173,10 @@ function enter(shell: PartyShell, session: Session): void {
     replaceDialog(
       openDialog(
         { title: '👥 房間選單', class: 'pause', onEscape: closeDialog },
-        h('p', { class: 'note' }, '牌局不會暫停喔！'),
+        h('p', { class: 'note' }, '牌局不會暫停喔！離開後由電腦接手，不能再回到這個座位。'),
         button('▶ 繼續', 'yellow', closeDialog, { class: 'big', autofocus: true }),
         button('⚙️ 設定', 'white', shell.openSettings),
+        menuPeople,
         button('🚪 離開房間', 'white', leave),
       ),
     );
@@ -148,17 +184,14 @@ function enter(shell: PartyShell, session: Session): void {
   // ---------------------------------------------------------------- 等候室
   const status = h('p', { class: 'note', role: 'status' }, '⏳ 連線中…');
   const people = h('ul', { class: 'people' });
-  const { lastConfig } = shell.settings;
-  const setup = { mode: 'single' as Mode, bots: 0 };
-  const startBtn = button(
-    '▶ 開始',
-    'yellow',
-    () => {
-      const config: GameConfig = { ...lastConfig, mode: setup.mode };
-      manage({ op: 'start', config, bots: setup.bots });
-    },
-    { class: 'big' },
-  );
+  const menuPeople = h('ul', { class: 'people' });
+  // 插隊看誰的網路快，多人局預設關閉
+  const config: GameConfig = { ...shell.settings.lastConfig, mode: 'single', aiCount: 0, jumpIn: false };
+  const startBtn = button('▶ 開始', 'yellow', () => manage({ op: 'start', config, bots: config.aiCount }), {
+    class: 'big',
+  });
+  const codeEl = h('p', { class: 'code' });
+  const codeRow = h('div', {}, h('p', {}, '或到「一起玩」輸入房號：'), codeEl);
   const hosting = () => {
     const link = tableLink(page(), session.room);
     const copied = h('span', { 'aria-live': 'polite' });
@@ -168,24 +201,19 @@ function enter(shell: PartyShell, session: Session): void {
         () => copied.replaceChildren(h('a', { href: link }, '長按這裡複製連結')),
       );
     });
+    const { basics, details } = configFields(config, { label: '補幾位電腦', options: [0, 1, 2, 3, 4] });
     return [
       h('p', {}, '請朋友用手機或平板的相機掃描：'),
       qrImage(link, '加入房間的 QR code'),
       h('div', { class: 'row' }, copy, copied),
-      choices('玩法', MODES, setup.mode, (v) => {
-        setup.mode = v;
-      }),
-      choices(
-        '補幾位電腦',
-        [0, 1, 2, 3, 4].map((n) => [n, String(n)] as const),
-        setup.bots,
-        (v) => {
-          setup.bots = v;
-        },
-      ),
+      codeRow,
+      ...basics,
+      h('details', {}, h('summary', {}, '⚙️ 村規和電腦難度'), ...details),
     ];
   };
-  const isHost = session.role === 'host';
+  let isHost = false;
+  const hostPanel = h('div', { class: 'hosting', hidden: true });
+  startBtn.hidden = true;
   const lobbyScreen = h(
     'main',
     { class: 'party' },
@@ -195,47 +223,66 @@ function enter(shell: PartyShell, session: Session): void {
       h('h2', {}, '👥 等候室'),
       status,
       people,
-      ...(isHost ? hosting() : []),
-      h('div', { class: 'row end' }, button('🚪 離開房間', 'white', leave), isHost && startBtn),
+      hostPanel,
+      h('div', { class: 'row end' }, button('🚪 離開房間', 'white', leave), startBtn),
     ),
   );
 
-  const drawLobby = ({ approved, playing, members }: Lobby) => {
+  /** 已經提醒過的申請人。 */
+  const asked = new Set<string>();
+  let away = false;
+  const drawLobby = (lobby: Lobby) => {
+    const { approved, members } = lobby;
+    away = lobby.away;
+    if (away && !document.hidden) say({ t: 'sync' }); // 人在：把座位要回來
+    if (lobby.isHost !== isHost) {
+      isHost = lobby.isHost;
+      if (isHost && !hostPanel.hasChildNodes()) hostPanel.append(...hosting());
+      hostPanel.hidden = !isHost;
+      startBtn.hidden = !isHost;
+      if (shownResult) showResult(shownResult); // 換人按「下一局」
+    }
+    codeRow.hidden = lobby.code === null;
+    codeEl.textContent = lobby.code ? `${lobby.code.slice(0, 3)} ${lobby.code.slice(3)}` : '';
+    table.setAbsent(lobby.absent);
+    if (playing && !lobby.playing && !lobby.seated) showLobby(); // 打牌的人都走了
+
     const ready = members.filter((m) => m.approved && m.online).length;
     startBtn.disabled = ready < 2;
     status.textContent = !approved
       ? '⏳ 等房主同意你加入…'
-      : playing
+      : lobby.playing
         ? '🎮 牌局進行中，下一場就能一起玩。'
         : isHost
           ? ready < 2
             ? `還沒有人加入。最多 ${MAX_SEATS} 個人一起玩。`
             : `✅ ${ready} 個人準備好了，可以開始。`
           : '✅ 加入成功！等房主開始。';
-    people.replaceChildren(
-      ...members.map((m) =>
-        h(
-          'li',
-          {},
-          h(
-            'span',
-            {},
-            `${m.online ? '🟢' : '⚪'} ${m.name}${m.isMe ? '（你）' : ''}${m.isHost ? ' 👑' : ''}`,
-          ),
-          !m.online && h('small', {}, '離線'),
-          isHost && !m.approved && button('同意', 'green', () => manage({ op: 'approve', id: m.id! })),
-          isHost &&
-            !m.isMe &&
-            button(m.approved ? '移出' : '拒絕', 'white', () => manage({ op: 'remove', id: m.id! })),
-        ),
-      ),
-    );
+    for (const list of [people, menuPeople]) list.replaceChildren(...members.map(personRow));
+
+    for (const m of members) {
+      if (!isHost || m.approved || asked.has(m.id!)) continue;
+      asked.add(m.id!);
+      if (playing) table.showCoachTip(`🙋 ${m.name} 想加入，按 ⏸ 就能同意`);
+    }
   };
+  const personRow = (m: Lobby['members'][number]) =>
+    h(
+      'li',
+      {},
+      h('span', {}, `${m.online ? '🟢' : '⚪'} ${m.name}${m.isMe ? '（你）' : ''}${m.isHost ? ' 👑' : ''}`),
+      !m.online && h('small', {}, '離線'),
+      isHost && !m.approved && button('同意', 'green', () => manage({ op: 'approve', id: m.id! })),
+      isHost &&
+        !m.isMe &&
+        button(m.approved ? '移出' : '拒絕', 'white', () => manage({ op: 'remove', id: m.id! })),
+    );
 
   // ---------------------------------------------------------------- 牌桌
   let playing = false;
   const showLobby = () => {
     closeDialog();
+    shownResult = null;
     playing = false;
     shell.setTable(null);
     shell.show(lobbyScreen);
@@ -248,11 +295,16 @@ function enter(shell: PartyShell, session: Session): void {
     shell.show(table.el);
   };
 
-  game.onResult = (result: RoundResult | null) => {
-    if (!result) {
-      closeDialog();
-      return;
-    }
+  let shownResult: RoundResult | null = null;
+  game.onResult = (result) => {
+    // 牌局中開著的選單不要跟著關掉
+    if (!result && shownResult) closeDialog();
+    shownResult = result;
+    if (!result) return;
+    showResult(result);
+    if (isVictory(result) && !shell.settings.reducedMotion) dialog!.el.append(confetti());
+  };
+  const showResult = (result: RoundResult) => {
     const { title, note, list } = resultSummary(result);
     const next = result.over
       ? button('🔁 再來一場', 'yellow', showLobby, { class: 'big', autofocus: true })
@@ -267,7 +319,6 @@ function enter(shell: PartyShell, session: Session): void {
         h('div', { class: 'row end' }, button('🚪 離開房間', 'white', leave), isHost && next),
       ),
     );
-    if (isVictory(result) && !shell.settings.reducedMotion) dialog!.el.append(confetti());
   };
 
   const transport = new RelayTransport({
@@ -278,6 +329,7 @@ function enter(shell: PartyShell, session: Session): void {
     key: session.key,
     sealer: plainSealer,
     onState: (state, code) => {
+      if (leaving) return;
       if (state === 'online') say({ t: 'hello', proto: PROTO, name: session.name });
       else if (state === 'offline') {
         status.textContent = '⚠️ 連線中斷，正在重連…';
@@ -288,7 +340,7 @@ function enter(shell: PartyShell, session: Session): void {
           openDialog(
             { title: '⛔ 連線結束' },
             h('p', {}, CLOSED_TEXT[code ?? 0] ?? '已經離開房間。'),
-            button('🏠 回主選單', 'yellow', leave, { class: 'big', autofocus: true }),
+            button('🏠 回主選單', 'yellow', goHome, { class: 'big', autofocus: true }),
           ),
         );
       }
@@ -303,7 +355,10 @@ function enter(shell: PartyShell, session: Session): void {
       }
     },
   });
-  onWake(() => transport.wake());
+  onWake(() => {
+    transport.wake();
+    if (away) say({ t: 'sync' });
+  });
   keepAwake();
   shell.show(lobbyScreen);
 }

@@ -9,7 +9,7 @@
     "dev": "wrangler dev --port 8787 --var \"ALLOWED_ORIGINS:http://127.0.0.1:5173 http://127.0.0.1:4173\"",
     "typecheck": "tsc --noEmit",
     "test": "node --test test/*.test.mjs",
-    "test:browser": "node test/nettest.browser.mjs && node test/party.browser.mjs",
+    "test:browser": "node test/nettest.browser.mjs && node test/party.browser.mjs && node test/room.browser.mjs",
     "deploy": "wrangler deploy"
   },
   "devDependencies": {

@@ -827,6 +827,21 @@ legend {
   padding: 0;
   animation: pulse 0.6s infinite alternate;
 }
+.absent {
+  position: absolute;
+  z-index: 4;
+  top: -12px;
+  left: 50%;
+  padding: 1px 8px;
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 0.78rem;
+  font-weight: 600;
+  white-space: nowrap;
+  translate: -50% 0;
+}
 .quip {
   position: absolute;
   z-index: 5;
@@ -1237,6 +1252,17 @@ legend {
   }
 }
 
+/* 很矮的直向手機：主選單不用捲動 */
+@media (max-height: 600px) and (orientation: portrait) {
+  .menu {
+    gap: 8px;
+    padding: 8px;
+  }
+  .menu > .big {
+    min-height: 46px;
+  }
+}
+
 /* 直向手機：按鈕移到手牌下方，對手改成直式小卡 */
 @media (max-width: 640px) and (orientation: portrait) {
   .table {
@@ -1354,10 +1380,15 @@ legend {
   .result:has(.ranking) > .note {
     display: none;
   }
+  /* 名字再長，每個人也分到一樣的寬度 */
   .seat {
-    padding: 3px 8px;
+    flex: 1 1 0;
+    max-width: 150px;
+    gap: 8px;
+    padding: 3px 4px;
   }
   .who {
+    overflow: hidden;
     font-size: 0.85rem;
   }
   .avatar {

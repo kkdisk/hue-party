@@ -8,6 +8,17 @@ import { Hub } from './hub';
 const PARTY = 'party';
 /** 最後一個人離開的時間。 */
 const EMPTY_SINCE = 'emptySince';
+/** 房間代碼，申請和收回房號時用。 */
+const ROOM = 'room';
+
+const randomCode = () => {
+  // 去掉尾端不能整除的部分，每個房號的機會才會相同
+  const limit = Math.floor(2 ** 32 / 1e6) * 1e6;
+  for (;;) {
+    const [n] = crypto.getRandomValues(new Uint32Array(1));
+    if (n < limit) return String(n % 1e6).padStart(6, '0');
+  }
+};
 
 /** 洗牌用無法預測的亂數。 */
 const secureRng = () => new Rng(() => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32);
@@ -40,6 +51,10 @@ export class Table extends Hub {
         const ws = this.find(id);
         if (ws) this.drop(ws, code);
       },
+      heardAt: (id: string) => {
+        const member = this.members().find((m) => m.id === id);
+        return member ? this.heardFrom(member) : 0;
+      },
     };
     return new Party(
       port,
@@ -53,16 +68,17 @@ export class Table extends Hub {
     return this.open() || id === HOST ? null : CLOSE.gone;
   }
 
-  protected joined(id: string): Promise<void> {
+  protected joined(id: string, room: string): Promise<void> {
+    if (id === HOST) this.ctx.storage.kv.put(ROOM, room);
     this.send(this.find(id)!, { t: 'welcome', id, peers: [HOST] });
     return this.run((party) => party.connect(id));
   }
 
-  protected left(id: string): void {
+  protected left(id: string, since: number): void {
     if (this.members().length === 0) this.ctx.storage.kv.put(EMPTY_SINCE, Date.now());
     // 可能是在別的動作途中被中斷（例如移出），這時由外層的 run 一起存檔
-    if (this.running) this.party?.disconnect(id);
-    else if (this.open()) this.ctx.waitUntil(this.run((party) => party.disconnect(id)));
+    if (this.running) this.party?.disconnect(id, since);
+    else if (this.open()) this.ctx.waitUntil(this.run((party) => party.disconnect(id, since)));
   }
 
   protected received(ws: WebSocket, id: string, raw: string): Promise<void> {
@@ -83,10 +99,50 @@ export class Table extends Hub {
     });
     const since = this.ctx.storage.kv.get<number>(EMPTY_SINCE) ?? Date.now();
     if (this.members().length > 0 || Date.now() - since < this.env.IDLE_SECONDS * 1000) return;
-    // 沒有人了：刪除暱稱和牌局，什麼都不留
+    await this.erase();
+  }
+
+  /** 沒有人了：刪除暱稱和牌局，什麼都不留。 */
+  private async erase(): Promise<void> {
+    const code = this.open()?.code;
+    const room = this.room;
     this.party = null;
     await this.ctx.storage.deleteAlarm();
     await this.ctx.storage.deleteAll();
+    if (code) await this.codeStub(code).release(room);
+  }
+
+  // ---------------------------------------------------------------- 房號
+  private get room(): string {
+    return this.ctx.storage.kv.get<string>(ROOM)!;
+  }
+
+  private codeStub(code: string) {
+    return this.env.CODES.get(this.env.CODES.idFromName(code));
+  }
+
+  private syncing = false;
+
+  /** 在等候室時申請一個沒人用的房號，開局後收回。失敗也沒關係，還有 QR code 和連結。 */
+  private async syncCode(): Promise<void> {
+    const party = this.party;
+    if (this.syncing || !party || party.wantsCode === (party.code !== null)) return;
+    this.syncing = true;
+    try {
+      const old = party.code;
+      let next: string | null = null;
+      if (old) await this.codeStub(old).release(this.room);
+      else
+        for (let i = 0; i < 5 && !next; i++) {
+          const code = randomCode();
+          if (await this.codeStub(code).claim(this.room)) next = code;
+        }
+      if (next !== old && this.party === party) await this.run((p) => p.setCode(next));
+    } catch (err) {
+      console.error('房號無法更新', err);
+    } finally {
+      this.syncing = false;
+    }
   }
 
   private running = false;
@@ -114,7 +170,12 @@ export class Table extends Hub {
       const ws = this.find(id);
       if (ws) this.send(ws, { t: 'msg', from: HOST, d: JSON.stringify(message) });
     }
+    if (party.ended) {
+      await this.erase();
+      return;
+    }
     await this.ctx.storage.setAlarm(this.nextAlarm(party));
+    this.ctx.waitUntil(this.syncCode());
   }
 
   private nextAlarm(party: Party): number {
