@@ -307,6 +307,21 @@ a:focus-visible {
 .cpu-hand .illegal .card {
   opacity: 0.4;
 }
+.cpu-hand .tag {
+  margin: 2px 0;
+  padding: 0 3px;
+  border-radius: 6px;
+  background: #2459b8;
+  color: #fff;
+  font-size: 0.68rem;
+  white-space: nowrap;
+}
+.cpu-hand .chosen .tag {
+  background: #1f1a3a;
+}
+.cpu-hand .guessed {
+  box-shadow: 0 0 0 3px #2459b8;
+}
 .cpu-hand .chosen {
   background: #ffc83d;
   box-shadow: 0 0 0 4px #ffc83d;
@@ -378,9 +393,94 @@ a:focus-visible {
 .tally th:first-child {
   text-align: left;
 }
+.tally td {
+  width: 26%;
+}
 .tally .top {
+  font-weight: 800;
+}
+/* 每格的長條都從左邊開始、滿格是 100 次，可以直接比長短 */
+.tally .bar {
+  display: block;
+  height: 10px;
+  margin-top: 2px;
+  background: linear-gradient(#2f80ed 0 0) 0 / var(--share) 100% no-repeat #e4edfb;
+}
+.dots {
+  display: flex;
+  gap: 5px;
+  margin-top: 6px;
+}
+.dots span {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 2px solid #8f88b5;
+  border-radius: 50%;
+  background: #fff;
+  font-size: 0.75rem;
+  font-weight: 800;
+  line-height: 1;
+}
+.dots .now {
+  border-color: #1f1a3a;
   background: #ffc83d;
-  font-weight: 700;
+}
+.dots .right {
+  border-color: #1f1a3a;
+  background: #5dd694;
+}
+.dots .wrong {
+  border-color: #1f1a3a;
+  background: #ffa3ac;
+}
+.by-level {
+  width: 100%;
+  max-width: 420px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+}
+.by-level li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.by-level b {
+  white-space: nowrap;
+}
+h4 {
+  margin: 0 0 8px;
+  font-size: 1rem;
+}
+.review {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 14px;
+  padding: 0;
+  list-style: none;
+}
+.review li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 2px solid #c8c3e0;
+  border-radius: 12px;
+  background: #fff;
+}
+.review .pair {
+  display: flex;
+  flex: none;
+  gap: 4px;
+}
+.review .card {
+  width: 40px;
+}
+.actions.center {
+  justify-content: center;
 }
 .finish {
   display: grid;

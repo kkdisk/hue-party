@@ -12,7 +12,7 @@ from fontTools.ttLib import TTFont
 
 root = pathlib.Path(__file__).resolve().parent.parent
 # 遊戲實驗室（lab.html）用系統字型，它的文字不必放進來
-LAB = {"lab.ts", "lab-number.ts", "lab-thinking.ts", "numbered.ts", "referee.ts", "thinking.ts"}
+LAB = {"lab.ts", "lab-link.ts", "lab-number.ts", "lab-thinking.ts", "numbered.ts", "referee.ts", "thinking.ts"}
 sources = [p for p in (root / "src").rglob("*.ts") if p.name not in LAB]
 text = "".join(p.read_text(encoding="utf-8") for p in sources)
 latin = "".join(map(chr, range(0x20, 0x7F))) + "×–"

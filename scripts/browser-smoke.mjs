@@ -610,6 +610,16 @@ async function guide(name, viewport, touch) {
   }
   assert.equal(correct, 5, '全部選「可以出」剛好對一半');
   assert.match(await lab.locator('h3').textContent(), /答對 5 \/ 10/);
+  assert.equal(await lab.locator('.dots .right').count(), 5);
+  assert.equal(await lab.locator('.review li').count(), 5, '列出判錯的 5 題');
+  assert.match(await lab.locator('.review li').first().textContent(), /正確答案是「不行」/);
+  await doc.screenshot({ path: `artifacts/${name}-lab-review.png`, fullPage: true });
+  await lab.getByRole('button', { name: '再試一次' }).click();
+  assert.equal(await lab.locator('.dots .right, .dots .wrong').count(), 0);
+  for (let i = 1; i <= 10; i++) {
+    await lab.getByRole('button', { name: '不行' }).click();
+    await lab.getByRole('button', { name: i < 10 ? '下一題' : '看成績' }).click();
+  }
   await lab.getByRole('button', { name: '再玩一輪' }).click();
   assert.match(await lab.locator('h3').textContent(), /第 1 \/ 10 題/);
 
@@ -661,6 +671,14 @@ async function guide(name, viewport, touch) {
     '實驗室不會橫向捲動',
   );
   await cpu.screenshot({ path: `artifacts/${name}-lab-think.png` });
+  assert.equal(await cpu.locator('.cpu-hand .chosen .tag').count(), 1, '標出電腦選的牌');
+  assert.equal(await cpu.locator('.cpu-hand .guessed .tag').count(), 1, '標出你猜的牌');
+  const bars = await cpu
+    .locator('.tally td')
+    .evaluateAll((cells) =>
+      cells.every((c) => c.querySelector('.bar').style.getPropertyValue('--share') === `${c.textContent}%`),
+    );
+  assert.ok(bars, '長條長度和次數一致');
   await press('簡單');
   assert.equal(await cpu.locator('.scores > li').count(), 5, '換難度後用同一手牌重新計分');
   await press('換一手牌');
@@ -684,6 +702,28 @@ async function guide(name, viewport, touch) {
   await press('出這題');
   assert.deepEqual(await cards(), first, '同題號是同一手牌');
   await cpu.screenshot({ path: `artifacts/${name}-lab-number.png` });
+
+  // 複製連結：打開就是同一題
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  const copied = async (area) => {
+    await area.getByRole('button', { name: '複製連結' }).click();
+    await area.getByText('已複製連結').waitFor();
+    return doc.evaluate(() => navigator.clipboard.readText());
+  };
+  await press('普通');
+  const [roundUrl, handUrl] = [await copied(referee), await copied(cpu)];
+  const askedNow = await question();
+  await doc.goto(handUrl);
+  assert.deepEqual(await cards(), first, '連結打開同一手牌');
+  assert.equal(await cpu.locator('[data-id="normal"]').getAttribute('aria-pressed'), 'true');
+  assert.ok(
+    await doc
+      .locator('#thinking')
+      .evaluate((el) => Math.abs(el.getBoundingClientRect().top) < innerHeight / 2),
+    '捲到看電腦怎麼想',
+  );
+  await doc.goto(roundUrl);
+  assert.deepEqual(await question(), askedNow, '連結打開同一輪題目');
   assert.deepEqual(errors, [], `${name} 圖解與實驗室`);
   await context.close();
 }

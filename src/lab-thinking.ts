@@ -14,6 +14,7 @@ import {
   tally,
   think,
 } from './game/thinking';
+import { type HandLink, handLink } from './lab-link';
 import { numberForm } from './lab-number';
 import { cardEl } from './ui/card';
 import { button, h } from './ui/dom';
@@ -22,14 +23,16 @@ const DIFFICULTIES: readonly Difficulty[] = ['easy', 'normal', 'hard'];
 const TIMES = 100;
 
 /** 分數最多兩位小數，這樣各項加起來剛好等於總分。 */
-const plain = (n: number) => String(Math.round(n * 100) / 100);
+const plain = (n: number) => String(Math.round(n * 100) / 100).replace('-', '−');
 const signed = (n: number) =>
   h('span', { class: n < 0 ? 'minus' : 'plus' }, n < 0 ? `−${plain(-n)}` : `+${plain(n)}`);
 
-export function startThinking(stage: HTMLElement, rng: Rng): void {
-  let threat = false;
-  let number = rng.int(1, MAX_NUMBER);
-  let difficulty: Difficulty = 'easy';
+export function startThinking(stage: HTMLElement, rng: Rng, page: string, linked: HandLink | null): void {
+  let { number, threat, difficulty }: HandLink = linked ?? {
+    number: rng.int(1, MAX_NUMBER),
+    threat: false,
+    difficulty: 'easy',
+  };
   let scene: Scene;
   let guess: Card | null = null;
   let thought: Thought | null = null;
@@ -78,6 +81,7 @@ export function startThinking(stage: HTMLElement, rng: Rng): void {
             deal();
           }, 'go')(), // 焦點不留在輸入框，手機鍵盤才會收起來
         onRandom: update(shuffle, 'random'),
+        link: () => handLink(page, { number, threat, difficulty }),
       }),
       h(
         'fieldset',
@@ -108,6 +112,7 @@ export function startThinking(stage: HTMLElement, rng: Rng): void {
       ...scene.hand.map((card) => {
         const ok = legal.has(card.uid);
         const chosen = thought?.chosen.uid === card.uid;
+        const guessed = guess?.uid === card.uid;
         const choose = update(() => {
           guess = card;
           thought = consider(difficulty);
@@ -116,13 +121,15 @@ export function startThinking(stage: HTMLElement, rng: Rng): void {
           'button',
           {
             type: 'button',
-            class: `${ok ? '' : 'illegal'} ${chosen ? 'chosen' : ''}`,
+            class: `${ok ? '' : 'illegal'} ${chosen ? 'chosen' : ''} ${guessed ? 'guessed' : ''}`,
             disabled: !ok || thought !== null,
             onClick: choose,
           },
           cardEl(card),
           cardName(card),
           !ok && h('small', {}, '不能出'),
+          (chosen || guessed) &&
+            h('small', { class: 'tag' }, chosen && guessed ? '猜對了！' : chosen ? '電腦選的' : '你猜的'),
         );
       }),
     );
@@ -190,7 +197,9 @@ export function startThinking(stage: HTMLElement, rng: Rng): void {
               h('th', { scope: 'row' }, cardName(card)),
               ...columns.map((c, i) => {
                 const n = c.get(card.uid)!;
-                return h('td', { class: n === best[i] && 'top' }, String(n));
+                const bar = h('span', { class: 'bar' });
+                bar.style.setProperty('--share', `${(n * 100) / TIMES}%`);
+                return h('td', { class: n === best[i] && 'top' }, String(n), bar);
               }),
             ),
           ),
