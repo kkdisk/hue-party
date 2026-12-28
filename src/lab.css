@@ -220,6 +220,34 @@ a:focus-visible {
   padding: 6px 14px;
   font-size: 0.95rem;
 }
+.pickers .number {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.number label {
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+.number input {
+  width: 4.2em;
+  min-height: 44px;
+  border: 2.5px solid #1f1a3a;
+  border-radius: 12px;
+  color: #1f1a3a;
+  font: inherit;
+  font-size: 1.1rem;
+  font-weight: 700;
+  text-align: center;
+}
+.number input:focus-visible {
+  outline: 3px solid #2f80ed;
+  outline-offset: 2px;
+}
+.number small {
+  flex-basis: 100%;
+}
 .btn.white {
   background: #fff;
 }

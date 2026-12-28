@@ -2,7 +2,7 @@
 import { favourite, type ScoreReason, type WeighedCard, weigh } from './ai';
 import { buildDeck, type Card, isWild, type PlayableColor, sortHand } from './cards';
 import { type Difficulty, GameEngine, Player } from './engine';
-import type { Rng } from './rng';
+import { Rng } from './rng';
 
 export const REASON_TEXT: Record<ScoreReason, string> = {
   keepWild: '萬用牌想留到關鍵時刻',
@@ -30,6 +30,7 @@ export interface Thought {
 }
 
 export const HAND_SIZE = 5;
+export const MAX_NUMBER = 999;
 const BLOCKERS = ['skip', 'draw2', 'wild4'];
 
 function engineFor(scene: Scene, difficulty: Difficulty): GameEngine {
@@ -65,6 +66,20 @@ export function makeScene(threat: boolean, rng: Rng): Scene {
     if (threat && !legal.some((c) => BLOCKERS.includes(c.rank))) continue;
     return scene;
   }
+}
+
+/** 由題號決定的亂數：同一題號的發牌、計分和統計，在每台裝置上都一樣。 */
+export function numberedRng(number: number, use: 'deal' | 'think' | 'tally', variant: number): Rng {
+  return Rng.seeded(number * 100 + { deal: 0, think: 10, tally: 20 }[use] + variant);
+}
+
+export const numberedScene = (number: number, threat: boolean): Scene =>
+  makeScene(threat, numberedRng(number, 'deal', Number(threat)));
+
+/** 看得懂的題號就回傳整數，否則 null。 */
+export function parseNumber(text: string): number | null {
+  const n = /^\d+$/.test(text.trim()) ? Number(text) : 0;
+  return n >= 1 && n <= MAX_NUMBER ? n : null;
 }
 
 export function think(scene: Scene, difficulty: Difficulty, rng: Rng): Thought {

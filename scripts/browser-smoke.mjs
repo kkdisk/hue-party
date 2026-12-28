@@ -588,6 +588,24 @@ async function guide(name, viewport, touch) {
   await press('換一手牌');
   assert.equal(await cpu.locator('.scores, .tally').count(), 0);
   await cpu.screenshot({ path: `artifacts/${name}-lab-guess.png` });
+
+  // 題號：同號碼同一手牌，亂填會提醒
+  const number = cpu.getByLabel('題號');
+  const cards = () => cpu.locator('.scene figure b, .cpu-hand button').allTextContents();
+  await number.fill('25');
+  await number.press('Enter');
+  assert.equal(await number.evaluate((el) => el === document.activeElement), false, '出題後收起手機鍵盤');
+  const first = await cards();
+  await number.fill('26');
+  await press('出這題');
+  assert.notDeepEqual(await cards(), first, '換題號會換牌');
+  await number.fill('0');
+  await press('出這題');
+  assert.match(await cpu.locator('#numberNote').textContent(), /1 到 999/);
+  await number.fill('25');
+  await press('出這題');
+  assert.deepEqual(await cards(), first, '同題號是同一手牌');
+  await cpu.screenshot({ path: `artifacts/${name}-lab-number.png` });
   assert.deepEqual(errors, [], `${name} 圖解與實驗室`);
   await context.close();
 }

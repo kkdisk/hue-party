@@ -3,7 +3,18 @@ import { PROFILES } from './game/ai';
 import { type Card, cardName } from './game/cards';
 import type { Difficulty } from './game/engine';
 import type { Rng } from './game/rng';
-import { legalIn, makeScene, REASON_TEXT, type Scene, type Thought, tally, think } from './game/thinking';
+import {
+  legalIn,
+  MAX_NUMBER,
+  numberedRng,
+  numberedScene,
+  parseNumber,
+  REASON_TEXT,
+  type Scene,
+  type Thought,
+  tally,
+  think,
+} from './game/thinking';
 import { cardEl } from './ui/card';
 import { button, h } from './ui/dom';
 
@@ -17,6 +28,7 @@ const signed = (n: number) =>
 
 export function startThinking(stage: HTMLElement, rng: Rng): void {
   let threat = false;
+  let number = rng.int(1, MAX_NUMBER);
   let difficulty: Difficulty = 'easy';
   let scene: Scene;
   let guess: Card | null = null;
@@ -24,11 +36,17 @@ export function startThinking(stage: HTMLElement, rng: Rng): void {
   let counts: Map<number, number>[] | null = null;
 
   const deal = () => {
-    scene = makeScene(threat, rng);
+    scene = numberedScene(number, threat);
     guess = null;
     thought = null;
     counts = null;
   };
+
+  const shuffle = () => {
+    number = rng.int(1, MAX_NUMBER);
+    deal();
+  };
+  const consider = (d: Difficulty) => think(scene, d, numberedRng(number, 'think', DIFFICULTIES.indexOf(d)));
 
   /** 重畫後把焦點放回同名的按鈕，鍵盤操作才不會中斷。 */
   const update = (change: () => void, focus: string) => () => {
@@ -43,12 +61,14 @@ export function startThinking(stage: HTMLElement, rng: Rng): void {
   function pickers(): HTMLElement {
     const situation = (id: string, label: string, value: boolean) =>
       option(id, label, threat === value, () => {
+        if (threat === value) return;
         threat = value;
         deal();
       });
     return h(
       'div',
       { class: 'pickers' },
+      numberForm(),
       h(
         'fieldset',
         {},
@@ -63,10 +83,51 @@ export function startThinking(stage: HTMLElement, rng: Rng): void {
         ...DIFFICULTIES.map((d) =>
           option(d, PROFILES[d].label, difficulty === d, () => {
             difficulty = d;
-            if (thought) thought = think(scene, d, rng); // 同一手牌換個腦袋再想一次
+            if (thought) thought = consider(d); // 同一手牌換個腦袋再想一次
           }),
         ),
       ),
+    );
+  }
+
+  /** 題號：輸入同一個號碼，全班就會看到同一手牌。 */
+  function numberForm(): HTMLElement {
+    const input = h('input', {
+      id: 'handNumber',
+      type: 'text',
+      inputmode: 'numeric',
+      maxlength: 3,
+      autocomplete: 'off',
+      value: number,
+      'data-id': 'number',
+      'aria-describedby': 'numberNote',
+      onFocus: () => input.select(),
+    });
+    const usual = `全班輸入同一個題號、選同一種情況，就會看到同一手牌。`;
+    const note = h('small', { id: 'numberNote', role: 'status' }, usual);
+    const submit = (ev: Event) => {
+      ev.preventDefault();
+      const wanted = parseNumber(input.value);
+      if (wanted === null) {
+        note.textContent = `題號請輸入 1 到 ${MAX_NUMBER} 的數字。`;
+        note.className = 'minus';
+        input.setAttribute('aria-invalid', 'true');
+        input.focus();
+        return;
+      }
+      update(() => {
+        number = wanted;
+        deal();
+      }, 'go')(); // 焦點不留在輸入框，手機鍵盤才會收起來
+    };
+    return h(
+      'form',
+      { class: 'number', novalidate: true, onSubmit: submit },
+      h('label', { for: 'handNumber' }, '題號'),
+      input,
+      h('button', { type: 'submit', class: 'btn white', 'data-id': 'go' }, '出這題'),
+      button('🎲 隨機', 'white', update(shuffle, 'random'), { 'data-id': 'random' }),
+      note,
     );
   }
 
@@ -80,7 +141,7 @@ export function startThinking(stage: HTMLElement, rng: Rng): void {
         const chosen = thought?.chosen.uid === card.uid;
         const choose = update(() => {
           guess = card;
-          thought = think(scene, difficulty, rng);
+          thought = consider(difficulty);
         }, 'result');
         return h(
           'button',
@@ -207,11 +268,13 @@ export function startThinking(stage: HTMLElement, rng: Rng): void {
                 `讓它想 ${TIMES} 次`,
                 'green',
                 update(() => {
-                  counts = DIFFICULTIES.map((d) => tally(scene, d, TIMES, rng));
+                  counts = DIFFICULTIES.map((d, i) =>
+                    tally(scene, d, TIMES, numberedRng(number, 'tally', i)),
+                  );
                 }, 'many'),
                 { 'data-id': 'many' },
               ),
-              button('換一手牌', 'yellow', update(deal, 'usual')),
+              button('換一手牌', 'yellow', update(shuffle, 'random')),
             ),
             results(),
           )

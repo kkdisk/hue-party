@@ -46,7 +46,7 @@ npm run test:browser -- phone rewards  # 只跑其中幾項
 
 也可以打開[互動版](https://kkdisk.github.io/hue-party/architecture.html)，一步步點選流程動畫或下載 PNG 圖片（原始檔：`public/architecture.html`）。
 
-想動手試試，可以到[遊戲實驗室](https://kkdisk.github.io/hue-party/lab.html)當一次裁判，或看電腦怎麼替每張牌打分數。裡面用的就是遊戲真正的規則引擎和 AI。
+想動手試試，可以到[遊戲實驗室](https://kkdisk.github.io/hue-party/lab.html)當一次裁判，或看電腦怎麼替每張牌打分數。裡面用的就是遊戲真正的規則引擎和 AI。「看電腦怎麼想」有題號，全班輸入同一個號碼就會看到同一手牌。
 
 ## 授權與聲明
 
