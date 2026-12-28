@@ -1,78 +1,18 @@
 // 用 Cloudflare 的本機模擬環境測試中繼站，不會連到 Cloudflare，也不需要登入。
 import assert from 'node:assert/strict';
-import { randomBytes } from 'node:crypto';
 import { after, before, test } from 'node:test';
-import { fileURLToPath } from 'node:url';
-import { createTestHarness } from 'wrangler';
-import { CLOSE, HOST, handshake, MAX_GUESTS, MAX_MESSAGE, peerIdOf, roomIdOf } from '../../src/net/wire.ts';
+import { CLOSE, HOST, MAX_GUESTS, MAX_MESSAGE, peerIdOf, roomIdOf } from '../../src/net/wire.ts';
+import { connect as dial, newKey, ORIGIN, startServer } from './helpers.mjs';
 
-const ORIGIN = 'https://game.example';
-const start = async (vars) => {
-  const harness = createTestHarness({
-    workers: [
-      {
-        configPath: fileURLToPath(new URL('../wrangler.jsonc', import.meta.url)),
-        vars: { ALLOWED_ORIGINS: `http://127.0.0.1:5173 ${ORIGIN}`, ...vars },
-      },
-    ],
-  });
-  return { harness, url: (await harness.listen()).url };
-};
+const connect = (room, role, key, options = {}) => dial(room, role, key, { server: relay, ...options });
+
 let relay;
 let sweeper;
 before(async () => {
-  relay = await start({});
-  sweeper = await start({ STALE_SECONDS: 1, IDLE_SECONDS: 3 });
+  relay = await startServer({});
+  sweeper = await startServer({ STALE_SECONDS: 1, IDLE_SECONDS: 3 });
 });
 after(() => Promise.all([relay?.harness.close(), sweeper?.harness.close()]));
-
-const newKey = () => randomBytes(16).toString('base64url');
-
-/** 開一條連線，依序記下收到的訊息；next() 取下一則。 */
-async function connect(room, role, key, { origin = ORIGIN, protocols, server = relay } = {}) {
-  const target = new URL(`/room/${room}`, server.url);
-  target.protocol = 'ws:';
-  const ws = new WebSocket(target, {
-    protocols: protocols ?? handshake(role, key),
-    headers: { origin },
-  });
-  const inbox = [];
-  const waiting = [];
-  let left;
-  const closed = new Promise((ok) => {
-    left = ok;
-  });
-  ws.addEventListener('close', (ev) => left(ev.code));
-  ws.addEventListener('message', (ev) => {
-    const frame = ev.data === 'pong' ? 'pong' : JSON.parse(ev.data);
-    if (frame.t === 'bye') return left(frame.code);
-    const take = waiting.shift();
-    if (take) take(frame);
-    else inbox.push(frame);
-  });
-  const opened = await new Promise((ok) => {
-    ws.addEventListener('open', () => ok(true));
-    ws.addEventListener('error', () => ok(false));
-  });
-  const next = () =>
-    inbox.length > 0
-      ? Promise.resolve(inbox.shift())
-      : new Promise((ok, fail) => {
-          const timer = setTimeout(() => fail(new Error('等不到訊息')), 4000);
-          waiting.push((frame) => {
-            clearTimeout(timer);
-            ok(frame);
-          });
-        });
-  return {
-    ws,
-    opened,
-    closed,
-    next,
-    inbox,
-    send: (frame) => ws.send(typeof frame === 'string' ? frame : JSON.stringify(frame)),
-  };
-}
 
 async function openRoom(server = relay) {
   const key = newKey();

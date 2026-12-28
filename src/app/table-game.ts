@@ -1,18 +1,12 @@
 /** 牌桌畫面需要的操作。單人由 GameController 提供；多人連線時由另一個類別提供，畫面不必知道差別。 */
 import type { Card, PlayableColor } from '../game/cards';
 import type { Director } from './director';
-import type { TableView } from './view';
+import type { TableView, TurnClock } from './view';
 
 export interface PlayRequest {
   card: Card;
   needsColor: boolean;
   needsTarget: boolean;
-}
-
-export interface TurnClock {
-  leftMs: number;
-  totalMs: number;
-  running: boolean;
 }
 
 export interface TableGame {

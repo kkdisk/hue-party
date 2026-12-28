@@ -1,8 +1,9 @@
 /** 牌桌畫面：把 TableView 畫出來，並依演出步驟播放飛牌、橫幅與台詞。 */
-import { type Beat, MAX_BURST } from '../app/director';
+import type { Beat } from '../app/director';
 import type { Settings } from '../app/storage';
-import type { TableGame, TurnClock } from '../app/table-game';
-import { ME, type PlayerView, type TableView } from '../app/view';
+import type { TableGame } from '../app/table-game';
+import { MAX_BURST } from '../app/timing';
+import { ME, type PlayerView, type TableView, type TurnClock } from '../app/view';
 import { PROFILES } from '../game/ai';
 import {
   type Card,
@@ -188,7 +189,7 @@ export class TableScreen {
       : v.mode === 'single'
         ? '🎯 一局定勝負'
         : v.mode === 'elimination'
-          ? `💥 淘汰賽・第 ${v.roundNo} 局・剩 ${v.players.length} 人`
+          ? `💥 淘汰賽・第 ${v.roundNo} 局・剩 ${v.players.length - (v.spectating ? 1 : 0)} 人`
           : `${v.mode === 'quick' ? '⚡ ' : ''}第 ${v.roundNo} 局・你 ${me.score} / ${v.targetScore} 分`;
     this.el.classList.toggle('my-turn', v.myTurn);
     this.el.classList.toggle('danger', v.pendingDraw > 0);

@@ -94,7 +94,7 @@ export function menuScreen(a: MenuActions): HTMLElement {
 }
 
 /** 一組單選按鈕（原生 radio，鍵盤可操作）。 */
-function choices<T extends string | number>(
+export function choices<T extends string | number>(
   label: string,
   options: readonly (readonly [T, string])[],
   value: T,
@@ -636,12 +636,8 @@ function gainsPanel({ xp, before, after, unlocks }: Gains, looks: Looks): HTMLEl
   );
 }
 
-export function resultDialog(
-  { over, scored, points, ranking }: RoundResult,
-  gains: Gains,
-  winStreak: number,
-  a: { next: () => void; menu: () => void } & Looks,
-): DialogHandle {
+/** 結算的標題、說明和名次表；單人和多人共用。 */
+export function resultSummary({ over, scored, points, ranking }: RoundResult, winStreak = 0) {
   const winner = ranking.find((p) => p.won)!;
   const champion = ranking[0];
   const place = ranking.findIndex((p) => p.isMe);
@@ -660,20 +656,34 @@ export function resultDialog(
       span('gain', p.leaving ? '出局' : p.won && scored ? `+${points}` : ''),
       span('total', scored ? `${p.score} 分` : p.won ? '出完了！' : `剩 ${p.cardCount} 張`),
     );
-  return openDialog(
-    { title, class: 'result' },
-    h(
+  return {
+    title,
+    note: h(
       'p',
       { class: 'note' },
       scored ? `${winner.name} 出完手牌，拿下 ${points} 分。` : `${winner.name} 最先出完手牌。`,
     ),
-    h('ol', { class: 'ranking' }, ...ranking.map(row)),
+    list: h('ol', { class: 'ranking' }, ...ranking.map(row)),
+  };
+}
+
+export function resultDialog(
+  result: RoundResult,
+  gains: Gains,
+  winStreak: number,
+  a: { next: () => void; menu: () => void } & Looks,
+): DialogHandle {
+  const { title, note, list } = resultSummary(result, winStreak);
+  return openDialog(
+    { title, class: 'result' },
+    note,
+    list,
     gainsPanel(gains, a),
     h(
       'div',
       { class: 'row end' },
       button('🏠 主選單', 'white', a.menu),
-      button(over ? '🔁 再來一場' : '下一局 →', 'yellow', a.next, { class: 'big', autofocus: true }),
+      button(result.over ? '🔁 再來一場' : '下一局 →', 'yellow', a.next, { class: 'big', autofocus: true }),
     ),
   );
 }

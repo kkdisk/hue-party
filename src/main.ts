@@ -54,6 +54,9 @@ const career = open(new GameController(loadStats(store)));
 const { stats } = career.game;
 /** 目前在牌桌上的那一組。 */
 let active = career;
+/** 多人連線的牌桌；沒有連線時是 null。 */
+let partyTable: TableScreen | null = null;
+const currentTable = () => partyTable ?? active.table;
 
 let pauseMenu: DialogHandle | null = null;
 let result: DialogHandle | null = null;
@@ -64,7 +67,7 @@ const markProgress = () => {
 };
 markProgress();
 
-const atTable = () => active.table.el.isConnected;
+const atTable = () => currentTable().el.isConnected;
 
 const lookKey = (c: Cosmetic) => (c.kind === 'back' ? 'cardBack' : 'tableTheme');
 
@@ -78,7 +81,7 @@ function applyLooks(): void {
 
 const openSettings = () =>
   settingsDialog(settings, () => {
-    active.table.syncTools();
+    currentTable().syncTools();
     persist();
   });
 
@@ -180,7 +183,7 @@ function leaveTutorial(): void {
 }
 
 function pause(): void {
-  if (pauseMenu || result || !atTable()) return;
+  if (pauseMenu || result || partyTable || !atTable()) return;
   const { game, table } = active;
   const tutorial = active !== career;
   game.pause();
@@ -249,7 +252,7 @@ addEventListener('keydown', (ev) => {
   if (ev.ctrlKey || ev.metaKey || ev.altKey || ev.repeat) return;
   // 用 Tab 移到按鈕上時，Enter / Space 交給按鈕自己處理
   if ((ev.key === 'Enter' || ev.key === ' ') && document.activeElement instanceof HTMLButtonElement) return;
-  if (active.table.handleKey(ev.key)) ev.preventDefault();
+  if (currentTable().handleKey(ev.key)) ev.preventDefault();
 });
 addEventListener('pointerdown', () => sound.unlock());
 addEventListener('click', (ev) => {
@@ -294,3 +297,18 @@ if (saved) {
 }
 applyLooks();
 menu();
+
+// 多人連線還在開發：主選單沒有入口，只能從 ?party 進來。程式另外打包，單人玩家不會下載
+if (new URLSearchParams(location.search).has('party'))
+  void import('./ui/party').then(({ openParty }) =>
+    openParty({
+      settings,
+      sound,
+      persist,
+      show,
+      openSettings,
+      setTable: (table) => {
+        partyTable = table;
+      },
+    }),
+  );

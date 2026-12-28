@@ -759,11 +759,16 @@ async function guide(name, viewport, touch) {
   await cpu.screenshot({ path: `artifacts/${name}-lab-number.png` });
 
   // 複製連結：打開就是同一題
-  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  // 系統剪貼簿是整台電腦共用的，同時跑的測試會互相蓋掉，所以換成這一頁自己的
+  await doc.evaluate(() =>
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: async (text) => void (window.__copied = text) },
+    }),
+  );
   const copied = async (area) => {
     await area.getByRole('button', { name: '複製連結' }).click();
     await area.getByText('已複製連結').waitFor();
-    return doc.evaluate(() => navigator.clipboard.readText());
+    return doc.evaluate(() => window.__copied);
   };
   await press('普通');
   const [roundUrl, handUrl] = [await copied(referee), await copied(cpu)];

@@ -1,7 +1,6 @@
 /** 連線測試頁（nettest.html）：在家裡或教室確認中繼站連不連得上。不含遊戲，也不放進主選單。 */
 import './lab.css';
 import './nettest.css';
-import qrcode from 'qrcode-generator';
 import {
   createSealer,
   type Invite,
@@ -11,6 +10,7 @@ import {
   readInvite,
   type Sealer,
 } from './net/invite';
+import { CLOSED_TEXT } from './net/reasons';
 import { RelayTransport, relayReachable, relayUrl } from './net/relay';
 import type { LinkState } from './net/transport';
 import {
@@ -23,8 +23,10 @@ import {
   reportText,
   TRIALS,
 } from './net/trial';
-import { CLOSE, HOST, MAX_GUESTS } from './net/wire';
+import { CLOSE, HOST } from './net/wire';
+import { keepAwake, onWake } from './ui/awake';
 import { button, h } from './ui/dom';
+import { qrImage } from './ui/qr';
 
 /** 重新整理後可以接回；關掉分頁就消失。 */
 interface Session extends Invite {
@@ -40,15 +42,6 @@ const VENUES = ['家用 Wi-Fi', '學校 Wi-Fi', '手機熱點', '不同網路（
 const ECHO_MS = 5000;
 /** 離開畫面太短不算鎖屏測試。 */
 const AWAY_MS = 5000;
-
-const CLOSED_TEXT: Record<number, string> = {
-  [CLOSE.badRequest]: '中繼站看不懂這個請求，請重新整理。',
-  [CLOSE.replaced]: '這個測試已經在另一個分頁開啟。',
-  [CLOSE.full]: `房間滿了，最多 ${MAX_GUESTS} 台裝置加入。`,
-  [CLOSE.kicked]: '房主把這台裝置移出房間了。',
-  [CLOSE.idle]: '太久沒有動作，房間關閉了。',
-  [CLOSE.tooFast]: '訊息送得太快，被中繼站中斷了。',
-};
 
 const stage = document.querySelector<HTMLElement>('#stage')!;
 const page = location.origin + location.pathname;
@@ -132,43 +125,6 @@ const leave = () => {
 
 const reportList = (report: Report) => h('ul', {}, ...reportLines(report).map((line) => h('li', {}, line)));
 
-function qrImage(text: string): SVGSVGElement {
-  const qr = qrcode(0, 'M');
-  qr.addData(text);
-  qr.make();
-  const size = qr.getModuleCount();
-  let path = '';
-  for (let y = 0; y < size; y++)
-    for (let x = 0; x < size; x++) if (qr.isDark(y, x)) path += `M${x} ${y}h1v1h-1z`;
-  const make = (tag: string, props: Record<string, string>) => {
-    const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
-    for (const [key, value] of Object.entries(props)) el.setAttribute(key, value);
-    return el;
-  };
-  // 四周留白是 QR code 規格的一部分，沒有就可能掃不到
-  const box = `-4 -4 ${size + 8} ${size + 8}`;
-  const svg = make('svg', { class: 'qr', viewBox: box, role: 'img', 'aria-label': '加入測試的 QR code' });
-  svg.append(
-    make('rect', { x: '-4', y: '-4', width: `${size + 8}`, height: `${size + 8}`, fill: '#fff' }),
-    make('path', { d: path, fill: '#000', 'shape-rendering': 'crispEdges' }),
-  );
-  return svg as SVGSVGElement;
-}
-
-/** 房主的螢幕暗掉會讓全部的人斷線。 */
-function keepAwake(): void {
-  const lock = () => {
-    if (document.visibilityState === 'visible') void navigator.wakeLock?.request('screen').catch(() => {});
-  };
-  document.addEventListener('visibilitychange', lock);
-  lock();
-}
-
-function onWake(run: () => void): void {
-  document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && run());
-  addEventListener('online', run);
-}
-
 function hostPage(session: Session, sealer: Sealer): void {
   const devices = new Map<string, { online: boolean; report: Report | null; note: string }>();
   const nameOf = (id: string) => `裝置 ${session.guests.indexOf(id) + 1}`;
@@ -202,6 +158,7 @@ function hostPage(session: Session, sealer: Sealer): void {
 
   const transport = new RelayTransport({
     url: relay,
+    path: 'room',
     room: session.room,
     role: 'host',
     key: session.key,
@@ -249,7 +206,7 @@ function hostPage(session: Session, sealer: Sealer): void {
       {},
       h('h2', {}, '1. 讓其他裝置加入'),
       h('p', {}, '用手機或平板的相機掃描。沒有相機的電腦，請用連結加入。'),
-      qrImage(link),
+      qrImage(link, '加入測試的 QR code'),
       h('div', { class: 'row' }, copyLink, copied),
     ),
     h(
@@ -314,6 +271,7 @@ function guestPage(session: Session, sealer: Sealer): void {
     onlineSince = null;
     const mine = new RelayTransport({
       url: relay,
+      path: 'room',
       room: session.room,
       role: 'guest',
       key: session.key,

@@ -99,6 +99,7 @@ describe('中繼連線', () => {
   const start = () =>
     new RelayTransport({
       url: 'ws://x',
+      path: 'room',
       room: 'r',
       role: 'guest',
       key: 'k',

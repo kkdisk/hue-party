@@ -20,6 +20,8 @@ const RETRYABLE: readonly number[] = [CLOSE.busy, CLOSE.stale];
 
 export interface RelayOptions extends TransportEvents {
   url: string;
+  /** room 是連線測試用的轉送房間；table 是由雲端裁判主持的牌桌。 */
+  path: 'room' | 'table';
   room: string;
   role: Role;
   key: string;
@@ -73,8 +75,8 @@ export class RelayTransport implements Transport {
   private connect(): void {
     this.discard();
     this.opts.onState?.('connecting');
-    const { url, room, role, key } = this.opts;
-    const ws = new WebSocket(`${url}/room/${room}`, handshake(role, key));
+    const { url, path, room, role, key } = this.opts;
+    const ws = new WebSocket(`${url}/${path}/${room}`, handshake(role, key));
     this.ws = ws;
     this.openTimer = setTimeout(() => this.lost(), OPEN_MS);
     ws.onmessage = (ev) => {

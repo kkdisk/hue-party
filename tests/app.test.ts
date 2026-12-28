@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { GameController } from '../src/app/controller';
 import type { Beat } from '../src/app/director';
 import { loadMatch, loadSettings, loadStats, saveMatch, saveSettings, saveStats } from '../src/app/storage';
-import type { TurnClock } from '../src/app/table-game';
+import type { TurnClock } from '../src/app/view';
 import {
   DEFAULT_CONFIG,
   type GameConfig,

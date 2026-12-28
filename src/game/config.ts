@@ -126,13 +126,14 @@ export interface Seat {
 export const seatPlayers = (seats: readonly Seat[]): Player[] =>
   seats.map(({ name, ai }) => new Player(name, ai === null, ai ?? undefined));
 
-export function buildPlayers(cfg: GameConfig): Player[] {
-  const rivals = OPPONENTS.slice(0, cfg.aiCount).map(({ name }, i) => ({
+export const rivals = (count: number, difficulty: GameConfig['difficulty']): Seat[] =>
+  OPPONENTS.slice(0, count).map(({ name }, i) => ({
     name,
-    ai: cfg.difficulty === 'mixed' ? CYCLE[i % 3] : cfg.difficulty,
+    ai: difficulty === 'mixed' ? CYCLE[i % 3] : difficulty,
   }));
-  return seatPlayers([{ name: cfg.name, ai: null }, ...rivals]);
-}
+
+export const buildPlayers = (cfg: GameConfig): Player[] =>
+  seatPlayers([{ name: cfg.name, ai: null }, ...rivals(cfg.aiCount, cfg.difficulty)]);
 
 export function buildRules(cfg: GameConfig): Partial<Rules> {
   const quick = cfg.mode === 'quick';

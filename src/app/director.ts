@@ -2,33 +2,11 @@
  * 把引擎事件排成依序播放的演出步驟（beat），播完才發出 idle，讓 AI 接著思考。
  * 出牌類的盤面在卡牌「落地後」才更新，其他則一開始就更新，讓飛來的牌有落點。
  */
-import type { EventKind, GameEvent } from '../game/engine';
+import type { GameEvent } from '../game/engine';
 import type { Achievement } from '../game/stats';
+import { eventMs } from './timing';
 import type { TableView } from './view';
 
-const BEAT_MS: Record<EventKind, number> = {
-  round_start: 700,
-  turn: 0,
-  play: 450,
-  jump_in: 600,
-  draw: 300,
-  pass: 200,
-  skip: 550,
-  reverse: 600,
-  color: 450,
-  stack: 650,
-  penalty: 350,
-  last_call: 650,
-  caught: 700,
-  swap: 800,
-  rotate: 900,
-  challenge: 900,
-  reshuffle: 700,
-  round_end: 1200,
-  eliminated: 1200,
-  game_end: 1500,
-};
-export const MAX_BURST = 8;
 const ACHIEVEMENT_MS = 1200;
 
 export interface Beat {
@@ -40,11 +18,6 @@ export interface Beat {
   durationMs: number;
   /** 快轉中：略過動畫，只做必要更新。 */
   instant: boolean;
-}
-
-function baseDuration(ev: GameEvent): number {
-  const drawing = ev.kind === 'draw' || ev.kind === 'penalty' || ev.kind === 'caught';
-  return BEAT_MS[ev.kind] + (drawing ? 80 * (Math.min(Math.max(1, ev.count), MAX_BURST) - 1) : 0);
 }
 
 export class Director {
@@ -77,7 +50,7 @@ export class Director {
       instant: false,
     });
     const beats = [
-      ...events.map((ev) => make(baseDuration(ev), ev, null)),
+      ...events.map((ev) => make(eventMs(ev), ev, null)),
       ...achievements.map((a) => make(ACHIEVEMENT_MS, null, a)),
     ];
     if (beats.length === 0) beats.push(make(0, null, null));

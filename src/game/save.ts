@@ -97,7 +97,8 @@ export function restoreEngine(s: SavedEngine, e: GameEngine): void {
   const nullOr = (v: unknown, options: readonly unknown[]) => v === null || options.includes(v);
   for (const key of NUMBERS) check(atLeast(state[key], MIN[key]));
   for (const key of SEATS) check(state[key] === null || seated(state[key]));
-  check(state.phase === 'playing' || (state.phase === 'round_over' && state.roundWinner !== null));
+  const ended = state.phase === 'round_over' || state.phase === 'game_over';
+  check(state.phase === 'playing' || (ended && state.roundWinner !== null));
   check(seated(state.current) && seated(state.dealer) && Math.abs(state.direction as number) === 1);
   check((PLAYABLE_COLORS as readonly unknown[]).includes(state.currentColor));
   check(nullOr(state.comboRank, RANKS) && nullOr(state.wd4PrevColor, PLAYABLE_COLORS));
@@ -114,7 +115,8 @@ export function loadGame(raw: unknown, rng?: Rng): { config: GameConfig; engine:
     const config = sanitizeConfig(saved.config);
     const engine = new GameEngine(buildPlayers(config), buildRules(config), rng);
     restoreEngine(saved, engine);
-    return engine.players[0].isHuman ? { config, engine } : null;
+    // 打完的牌局沒有東西可以接續
+    return engine.players[0].isHuman && engine.phase !== 'game_over' ? { config, engine } : null;
   } catch {
     return null;
   }

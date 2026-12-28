@@ -36,16 +36,16 @@ npm run test:browser -- phone rewards  # 只跑其中幾項
 | `src/app/` | 流程控制、演出佇列、存檔 |
 | `src/ui/` | 畫面、卡牌 SVG、特效、音效（`synth.ts` 是純運算的合成器） |
 | `lab.html`、`src/lab.ts` | 遊戲實驗室（獨立的一頁，題目和情境在 `src/game/referee.ts`、`src/game/thinking.ts`） |
-| `nettest.html`、`src/net/` | 多人連線的測試頁和連線程式（開發中，遊戲還不能連線，見[計畫](doc/multiplayer-plan.md)） |
-| `worker/` | 轉送訊息的 Cloudflare Worker，獨立安裝和部署 |
+| `nettest.html`、`src/net/` | 多人連線（開發中，主選單還沒有入口，見[計畫](doc/multiplayer-plan.md)）和連線測試頁 |
+| `worker/` | Cloudflare Worker：多人牌局的雲端裁判，直接使用 `src/game/` 的規則；獨立安裝和部署 |
 | `tests/fixtures/replays.json` | 由原本的 Python 桌面版錄下的 48 場對戰，用來逐步比對規則與經驗值是否一致 |
 
-連線測試頁要搭配本機的 Worker，需要 Node.js 22.19 以上，不用登入 Cloudflare：
+多人連線（`/?party`）和連線測試頁要搭配本機的 Worker，需要 Node.js 22.19 以上，不用登入 Cloudflare：
 
 ```sh
 cd worker
 npm ci
-npm run dev           # 另開一個終端機執行 npm run dev，再打開 http://127.0.0.1:5173/nettest.html
+npm run dev           # 另開一個終端機執行 npm run dev，再打開 http://127.0.0.1:5173/?party 或 /nettest.html
 npm test
 npm run test:browser  # 需要先在根目錄 npm run build
 npx wrangler deploy   # 部署，需要先 npx wrangler login

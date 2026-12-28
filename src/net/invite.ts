@@ -24,6 +24,20 @@ export function readInvite(hash: string): Invite | null {
   return valid ? { room, secret } : null;
 }
 
+/** 牌桌的加入網址。裁判在雲端，內容不另外加密，所以不需要密碼。 */
+export const tableLink = (page: string, room: string): string => `${page}?party#join=${room}`;
+
+export function readTable(hash: string): string | null {
+  const room = hash.replace(/^#join=/, '');
+  return hash.startsWith('#join=') && TOKEN.test(room) ? room : null;
+}
+
+/** 牌桌只靠 TLS 保護：雲端裁判必須看得懂內容。 */
+export const plainSealer: Sealer = {
+  seal: async (message) => JSON.stringify(message),
+  open: async (data) => JSON.parse(data),
+};
+
 export interface Sealer {
   seal(message: unknown): Promise<string>;
   /** 密碼不對或內容被改過就會丟出例外。 */

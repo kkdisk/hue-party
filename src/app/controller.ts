@@ -8,8 +8,8 @@ import { Rng } from '../game/rng';
 import { type CareerStats, recordCareer } from '../game/stats';
 import { TutorialScript } from '../game/tutorial';
 import { Director } from './director';
-import type { PlayRequest, TableGame, TurnClock } from './table-game';
-import { ME, type TableView, viewFor } from './view';
+import type { PlayRequest, TableGame } from './table-game';
+import { ME, type TableView, type TurnClock, viewFor } from './view';
 
 /** AI 思考時間從演出結束才開始算，扣掉這段讓節奏不拖沓。 */
 const AI_OVERLAP_MS = 350;

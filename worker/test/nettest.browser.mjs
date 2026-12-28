@@ -1,66 +1,8 @@
 // 用真的瀏覽器測連線測試頁：一位房主加三台裝置，中繼站在本機模擬。需要先在專案根目錄 npm run build。
 import assert from 'node:assert/strict';
-import { mkdirSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
-import { createServer } from 'node:http';
-import { createRequire } from 'node:module';
-import { extname } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { createTestHarness } from 'wrangler';
+import { artifacts, copied, devices, errors, harness, open, origin, press, stop } from './browser.mjs';
 
-const root = new URL('../../', import.meta.url);
-const { chromium, devices } = createRequire(new URL('package.json', root))('playwright-core');
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' };
-const web = createServer(async (req, res) => {
-  const { pathname } = new URL(req.url, 'http://x');
-  try {
-    const body = await readFile(new URL(`dist${pathname}`, root));
-    res.writeHead(200, { 'content-type': TYPES[extname(pathname)] ?? 'application/octet-stream' }).end(body);
-  } catch {
-    res.writeHead(404).end();
-  }
-});
-await new Promise((ok) => web.listen(0, '127.0.0.1', ok));
-const origin = `http://127.0.0.1:${web.address().port}`;
-const harness = createTestHarness({
-  workers: [
-    {
-      configPath: fileURLToPath(new URL('../wrangler.jsonc', import.meta.url)),
-      vars: { ALLOWED_ORIGINS: origin },
-    },
-  ],
-});
-const relay = (await harness.listen()).url;
-const browser = await chromium.launch({ channel: 'chrome' });
-const artifacts = fileURLToPath(new URL('artifacts/', root));
-mkdirSync(artifacts, { recursive: true });
-
-const errors = [];
-async function open(url, options = {}) {
-  const context = await browser.newContext(options);
-  context.setDefaultTimeout(10_000);
-  // 網頁固定連 8787；測試用的中繼站是隨機連接埠，避免和正在開發的撞在一起
-  await context.addInitScript((port) => {
-    const Real = window.WebSocket;
-    const { fetch } = window;
-    window.WebSocket = class extends Real {
-      constructor(target, protocols) {
-        super(target.replace(':8787', `:${port}`), protocols);
-      }
-    };
-    window.fetch = (target, init) => fetch(String(target).replace(':8787', `:${port}`), init);
-    Object.defineProperty(navigator, 'clipboard', {
-      value: { writeText: async (text) => void (window.__copied = text) },
-    });
-  }, relay.port);
-  const page = await context.newPage();
-  page.on('pageerror', (e) => errors.push(String(e)));
-  await page.goto(url);
-  return page;
-}
 const state = (page, text) => page.locator('.link-state', { hasText: text }).waitFor();
-const press = (page, name) => page.getByRole('button', { name }).click();
-const copied = (page) => page.evaluate(() => window.__copied);
 
 try {
   const host = await open(`${origin}/nettest.html`, { viewport: { width: 1280, height: 900 } });
@@ -157,8 +99,6 @@ try {
   assert.deepEqual(errors, []);
   console.log('連線測試頁：通過');
 } finally {
-  await browser.close();
-  web.close();
-  await harness.close().catch(() => {});
+  await stop();
 }
 process.exit(0);
