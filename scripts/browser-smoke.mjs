@@ -494,6 +494,44 @@ async function rewards(reduced) {
 }
 
 /** P1：規則預設包、手機觸控點兩下出牌、進階規則首次短提示。 */
+/** 從「玩法」打開架構圖解，並把小測驗做完。 */
+async function guide(name, viewport, touch) {
+  const { page, errors, context } = await open(viewport, touch);
+  await page.getByRole('button', { name: '玩法' }).click();
+  const link = page.locator('dialog.help .guide-link');
+  await link.scrollIntoViewIfNeeded();
+  assert.ok((await link.boundingBox()).height >= 44, '圖解入口夠大');
+  await page.screenshot({ path: `artifacts/${name}-guide-link.png` });
+  const [doc] = await Promise.all([page.waitForEvent('popup'), link.click()]);
+  doc.on('pageerror', (e) => errors.push(String(e)));
+  await doc.waitForLoadState();
+  assert.ok(doc.url().endsWith('/architecture.html'));
+  assert.ok(
+    await doc.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+    '圖解頁不會橫向捲動',
+  );
+
+  // 點卡片要跳到有亮著這張卡片的步驟
+  for (const id of ['node-ui', 'node-app', 'node-game', 'node-store']) {
+    await doc.locator('.step-btn[data-mode="all"]').click();
+    await doc.locator(`#${id}`).click();
+    assert.equal(await doc.locator(`#${id}.dimmed`).count(), 0, `${id} 不會變暗`);
+  }
+
+  const pick = (label) => doc.locator('.quiz').getByRole('button', { name: label }).click();
+  await pick('規則裁判室');
+  assert.match(await doc.locator('.feedback').first().textContent(), /不是喔/);
+  for (const label of ['畫面與音效組', '算出過了', '比較會挑牌']) await pick(label);
+  assert.match(await doc.locator('#quizScore').textContent(), /有 2 題一次就答對/);
+  await doc.screenshot({ path: `artifacts/${name}-guide.png`, fullPage: true });
+  await pick('再玩一次');
+  assert.equal(await doc.locator('#quizEnd').isVisible(), false);
+  for (const label of ['畫面與音效組', '算出過了', '比較會挑牌']) await pick(label);
+  assert.match(await doc.locator('#quizScore').textContent(), /全部一次答對/);
+  assert.deepEqual(errors, [], `${name} 圖解`);
+  await context.close();
+}
+
 async function p1() {
   const { page, errors, context } = await open({ width: 375, height: 667 }, true, {
     'hue-party:settings:v1': JSON.stringify({ tutorialSeen: true, animSpeed: 2.5, touchConfirm: true }),
@@ -824,6 +862,8 @@ const JOBS = {
   landscape: () => playthrough('landscape', { width: 844, height: 390 }, true, { mode: 'quick' }),
   tablet: () => playthrough('tablet', { width: 768, height: 1024 }, true, { mode: 'elimination' }),
   interactions,
+  'guide-desktop': () => guide('desktop', { width: 1280, height: 720 }, false),
+  'guide-phone': () => guide('phone', { width: 375, height: 667 }, true),
   p1,
   'touch-phone': () => touchPlay('phone', { width: 375, height: 667 }),
   'touch-phone-small': () => touchPlay('phone-small', { width: 320, height: 568 }),

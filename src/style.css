@@ -480,6 +480,13 @@ legend {
 .help p {
   margin: 0;
 }
+.guide-link {
+  display: block;
+  margin: 16px 0 4px;
+  color: inherit;
+  text-align: center;
+  text-decoration: none;
+}
 .guide {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));

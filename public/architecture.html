@@ -141,6 +141,69 @@
         display: block;
       }
     }
+    .quiz {
+      margin-top: 16px;
+      padding: 12px 16px 16px;
+      border: 2.5px solid #1f1a3a;
+      border-radius: 14px;
+      background: #f3f0ff;
+    }
+    .quiz h2 {
+      margin: 0 0 4px;
+      font-size: 1.05rem;
+      font-weight: 800;
+    }
+    .quiz p {
+      margin: 0;
+      font-size: 0.95rem;
+      line-height: 1.6;
+    }
+    .quiz fieldset {
+      min-width: 0;
+      margin: 12px 0 0;
+      padding: 0;
+      border: 0;
+    }
+    .quiz legend {
+      padding: 0;
+      margin-bottom: 8px;
+      font-weight: 700;
+      line-height: 1.5;
+    }
+    .choices {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .choices button {
+      min-height: 44px;
+      font-size: 0.95rem;
+    }
+    .choices button:disabled {
+      color: #1f1a3a;
+      cursor: default;
+    }
+    .choices .right {
+      background: #5dd694;
+    }
+    .choices .wrong {
+      background: #ffc2c8;
+    }
+    .quiz .feedback:not(:empty) {
+      margin-top: 8px;
+    }
+    .quiz-end {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+    .quiz-end:not([hidden]) {
+      margin-top: 14px;
+    }
+    .quiz-end[hidden] {
+      display: none;
+    }
     .more {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
@@ -400,6 +463,16 @@
         </dl>
       </section>
     </div>
+
+    <section class="quiz" aria-labelledby="quizTitle">
+      <h2 id="quizTitle">🧠 小測驗：你看懂了嗎？</h2>
+      <p>一共 3 題，答錯可以再選一次。</p>
+      <div id="quizList"></div>
+      <div id="quizEnd" class="quiz-end" hidden>
+        <p id="quizScore" tabindex="-1"></p>
+        <button type="button" id="quizRetry">再玩一次</button>
+      </div>
+    </section>
   </main>
 
   <script>
@@ -603,6 +676,93 @@
       img.src = url;
     });
 
+    /** 每個選項是 [文字, 選了之後的說明]；right 是正確選項的位置。 */
+    const QUIZ = [
+      {
+        ask: '想把牌桌換成紫色，要找哪一隊？',
+        right: 1,
+        choices: [
+          ['規則裁判室', '裁判只管規則，完全不碰畫面。想想看，牌桌是誰畫的？'],
+          ['畫面與音效組', '牌桌、卡牌和頭像都是畫面與音效組畫的，換顏色不會影響規則。'],
+          ['瀏覽器小抽屜', '小抽屜只負責記住東西，不會畫圖。想想看，牌桌是誰畫的？'],
+        ],
+      },
+      {
+        ask: '你出的牌飛到一半，網頁不小心關掉了。重開之後，這張牌算出過了嗎？',
+        right: 0,
+        choices: [
+          ['算出過了', '大管家會先存檔，才開始演動畫，所以裁判的結果早就收進小抽屜了。'],
+          ['不算，要重出', '看看上面的 ④ 和 ⑤，存檔和演動畫，哪一個先做？'],
+          ['整場都不見了', '別擔心，小抽屜會幫你記住牌局。看看上面的 ④ 存檔。'],
+        ],
+      },
+      {
+        ask: '「困難」的電腦為什麼比「簡單」的厲害？',
+        right: 2,
+        choices: [
+          ['會偷看你的牌', '電腦很守規矩，只看自己的牌和桌上公開的資訊。再想想！'],
+          ['會拿到比較好的牌', '每個人的牌都是洗牌後發的，沒有人特別幸運。再想想！'],
+          ['比較會挑牌', '它看到的資訊沒有比較多，只是打分數時想得更仔細，也很少亂選。'],
+        ],
+      },
+    ];
+    const quizList = document.getElementById('quizList');
+    const quizEnd = document.getElementById('quizEnd');
+    const quizScore = document.getElementById('quizScore');
+
+    function startQuiz() {
+      let done = 0;
+      let firstTry = 0;
+      quizEnd.hidden = true;
+      quizList.replaceChildren(
+        ...QUIZ.map((q, n) => {
+          const box = document.createElement('fieldset');
+          const legend = document.createElement('legend');
+          legend.textContent = `第 ${n + 1} 題：${q.ask}`;
+          const row = document.createElement('div');
+          row.className = 'choices';
+          const feedback = document.createElement('p');
+          feedback.className = 'feedback';
+          feedback.setAttribute('aria-live', 'polite');
+          let missed = false;
+          q.choices.forEach(([label, why], i) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.textContent = label;
+            btn.addEventListener('click', () => {
+              const right = i === q.right;
+              btn.classList.add(right ? 'right' : 'wrong');
+              btn.textContent = `${right ? '✓' : '✗'} ${label}`;
+              btn.disabled = true;
+              feedback.textContent = `${right ? '✅ 答對了！' : '🤔 不是喔。'}${why}`;
+              if (!right) {
+                missed = true;
+                return;
+              }
+              for (const other of row.children) other.disabled = true;
+              done += 1;
+              if (!missed) firstTry += 1;
+              if (done < QUIZ.length) return;
+              quizScore.textContent =
+                firstTry === QUIZ.length
+                  ? '🏆 全部一次答對，你已經是小小架構師了！'
+                  : `🎉 全部完成！有 ${firstTry} 題一次就答對。`;
+              quizEnd.hidden = false;
+              quizScore.focus({ preventScroll: true });
+            });
+            row.append(btn);
+          });
+          box.append(legend, row, feedback);
+          return box;
+        }),
+      );
+    }
+    document.getElementById('quizRetry').addEventListener('click', () => {
+      startQuiz();
+      quizList.querySelector('button').focus();
+    });
+
+    startQuiz();
     setMode('all');
   </script>
 </body>

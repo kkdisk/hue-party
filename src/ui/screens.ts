@@ -449,6 +449,12 @@ export function helpDialog(): void {
       {},
       '贏家拿到其他人手牌的點數：數字牌照面額、功能牌 20 分、萬用牌 50 分。「一局定勝負」不看分數，先出完就贏。',
     ),
+    // 開新分頁，才不會中斷進行中的牌局或教學
+    h(
+      'a',
+      { class: 'btn blue guide-link', href: './architecture.html', target: '_blank', rel: 'noopener' },
+      '🔍 看圖解：遊戲背後的三個小隊',
+    ),
     h(
       'section',
       { class: 'shortcuts' },
