@@ -30,7 +30,6 @@ export interface Thought {
 }
 
 export const HAND_SIZE = 5;
-export const MAX_NUMBER = 999;
 const BLOCKERS = ['skip', 'draw2', 'wild4'];
 
 function engineFor(scene: Scene, difficulty: Difficulty): GameEngine {
@@ -75,12 +74,6 @@ export function numberedRng(number: number, use: 'deal' | 'think' | 'tally', var
 
 export const numberedScene = (number: number, threat: boolean): Scene =>
   makeScene(threat, numberedRng(number, 'deal', Number(threat)));
-
-/** 看得懂的題號就回傳整數，否則 null。 */
-export function parseNumber(text: string): number | null {
-  const n = /^\d+$/.test(text.trim()) ? Number(text) : 0;
-  return n >= 1 && n <= MAX_NUMBER ? n : null;
-}
 
 export function think(scene: Scene, difficulty: Difficulty, rng: Rng): Thought {
   const e = engineFor(scene, difficulty);

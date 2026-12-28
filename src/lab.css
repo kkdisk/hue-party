@@ -85,6 +85,9 @@ header a {
   font-size: 0.9rem;
   font-weight: 700;
 }
+#refereeNumber {
+  margin-top: 12px;
+}
 .cards {
   display: flex;
   justify-content: center;
@@ -215,12 +218,13 @@ a:focus-visible {
   font-size: 0.9rem;
   font-weight: 700;
 }
+.number .btn,
 .pickers .btn {
   min-height: 44px;
   padding: 6px 14px;
   font-size: 0.95rem;
 }
-.pickers .number {
+.number {
   display: flex;
   flex-wrap: wrap;
   align-items: center;

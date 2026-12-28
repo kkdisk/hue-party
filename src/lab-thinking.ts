@@ -2,19 +2,19 @@
 import { PROFILES } from './game/ai';
 import { type Card, cardName } from './game/cards';
 import type { Difficulty } from './game/engine';
+import { MAX_NUMBER } from './game/numbered';
 import type { Rng } from './game/rng';
 import {
   legalIn,
-  MAX_NUMBER,
   numberedRng,
   numberedScene,
-  parseNumber,
   REASON_TEXT,
   type Scene,
   type Thought,
   tally,
   think,
 } from './game/thinking';
+import { numberForm } from './lab-number';
 import { cardEl } from './ui/card';
 import { button, h } from './ui/dom';
 
@@ -68,7 +68,17 @@ export function startThinking(stage: HTMLElement, rng: Rng): void {
     return h(
       'div',
       { class: 'pickers' },
-      numberForm(),
+      numberForm({
+        id: 'handNumber',
+        number,
+        note: '全班輸入同一個題號、選同一種情況，就會看到同一手牌。',
+        onPick: (n) =>
+          update(() => {
+            number = n;
+            deal();
+          }, 'go')(), // 焦點不留在輸入框，手機鍵盤才會收起來
+        onRandom: update(shuffle, 'random'),
+      }),
       h(
         'fieldset',
         {},
@@ -87,47 +97,6 @@ export function startThinking(stage: HTMLElement, rng: Rng): void {
           }),
         ),
       ),
-    );
-  }
-
-  /** 題號：輸入同一個號碼，全班就會看到同一手牌。 */
-  function numberForm(): HTMLElement {
-    const input = h('input', {
-      id: 'handNumber',
-      type: 'text',
-      inputmode: 'numeric',
-      maxlength: 3,
-      autocomplete: 'off',
-      value: number,
-      'data-id': 'number',
-      'aria-describedby': 'numberNote',
-      onFocus: () => input.select(),
-    });
-    const usual = `全班輸入同一個題號、選同一種情況，就會看到同一手牌。`;
-    const note = h('small', { id: 'numberNote', role: 'status' }, usual);
-    const submit = (ev: Event) => {
-      ev.preventDefault();
-      const wanted = parseNumber(input.value);
-      if (wanted === null) {
-        note.textContent = `題號請輸入 1 到 ${MAX_NUMBER} 的數字。`;
-        note.className = 'minus';
-        input.setAttribute('aria-invalid', 'true');
-        input.focus();
-        return;
-      }
-      update(() => {
-        number = wanted;
-        deal();
-      }, 'go')(); // 焦點不留在輸入框，手機鍵盤才會收起來
-    };
-    return h(
-      'form',
-      { class: 'number', novalidate: true, onSubmit: submit },
-      h('label', { for: 'handNumber' }, '題號'),
-      input,
-      h('button', { type: 'submit', class: 'btn white', 'data-id': 'go' }, '出這題'),
-      button('🎲 隨機', 'white', update(shuffle, 'random'), { 'data-id': 'random' }),
-      note,
     );
   }
 

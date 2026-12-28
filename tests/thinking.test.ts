@@ -7,7 +7,6 @@ import {
   makeScene,
   numberedRng,
   numberedScene,
-  parseNumber,
   REASON_TEXT,
   tally,
   think,
@@ -102,9 +101,4 @@ test('題號 25 的牌固定不變', () => {
       "綠+2",
     ]
   `);
-});
-
-test('題號只接受 1 到 999 的整數', () => {
-  expect(['1', ' 25 ', '999', '007'].map(parseNumber)).toEqual([1, 25, 999, 7]);
-  for (const bad of ['', '0', '1000', '-3', '2.5', '1e2', 'abc']) expect(parseNumber(bad)).toBeNull();
 });

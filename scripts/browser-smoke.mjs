@@ -559,6 +559,30 @@ async function guide(name, viewport, touch) {
   await lab.getByRole('button', { name: '再玩一輪' }).click();
   assert.match(await lab.locator('h3').textContent(), /第 1 \/ 10 題/);
 
+  // 裁判的題號：同號碼同一輪題目，答到一半也能換
+  const referee = doc.locator('#referee');
+  const roundNumber = referee.getByLabel('題號');
+  const question = () => lab.locator('figure b').allTextContents();
+  await roundNumber.fill('25');
+  await roundNumber.press('Enter');
+  const asked = await question();
+  assert.equal(
+    await roundNumber.evaluate((el) => el === document.activeElement),
+    false,
+    '出題後收起手機鍵盤',
+  );
+  await lab.getByRole('button', { name: '可以出' }).click();
+  await lab.getByRole('button', { name: '下一題' }).click();
+  await roundNumber.fill('0');
+  await referee.getByRole('button', { name: '出這題' }).click();
+  assert.match(await doc.locator('#roundNumberNote').textContent(), /1 到 999/);
+  assert.match(await lab.locator('h3').textContent(), /第 2 \/ 10 題/, '題號打錯不會中斷這一輪');
+  await roundNumber.fill('25');
+  await referee.getByRole('button', { name: '出這題' }).click();
+  assert.match(await lab.locator('h3').textContent(), /第 1 \/ 10 題/);
+  assert.deepEqual(await question(), asked, '同題號是同一輪題目');
+  await doc.screenshot({ path: `artifacts/${name}-lab-round.png` });
+
   // 看電腦怎麼想：猜牌、看計分、換難度、想 100 次
   const cpu = doc.locator('#thinkingStage');
   const press = (label) => cpu.getByRole('button', { name: label, exact: true }).click();
@@ -601,7 +625,7 @@ async function guide(name, viewport, touch) {
   assert.notDeepEqual(await cards(), first, '換題號會換牌');
   await number.fill('0');
   await press('出這題');
-  assert.match(await cpu.locator('#numberNote').textContent(), /1 到 999/);
+  assert.match(await cpu.locator('#handNumberNote').textContent(), /1 到 999/);
   await number.fill('25');
   await press('出這題');
   assert.deepEqual(await cards(), first, '同題號是同一手牌');

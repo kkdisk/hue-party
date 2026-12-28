@@ -11,7 +11,7 @@ import {
   type Rank,
 } from './cards';
 import { GameEngine, Player } from './engine';
-import type { Rng } from './rng';
+import { Rng } from './rng';
 
 export type Level = 1 | 2 | 3;
 
@@ -174,3 +174,6 @@ export function makeRound(rng: Rng): Question[] {
     ...pick(3, 2 - extra, 1 + extra, rng),
   ];
 }
+
+/** 題號對應的一輪題目，在每台裝置上都一樣。 */
+export const numberedRound = (number: number): Question[] => makeRound(Rng.seeded(number));

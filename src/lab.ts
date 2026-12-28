@@ -2,8 +2,10 @@
 import './lab.css';
 import { loadSettings, openStore } from './app/storage';
 import { type Card, COLOR_NAME, cardName, isWild } from './game/cards';
-import { type Level, makeRound, type Question } from './game/referee';
+import { MAX_NUMBER } from './game/numbered';
+import { type Level, numberedRound, type Question } from './game/referee';
 import { Rng } from './game/rng';
+import { numberForm } from './lab-number';
 import { startThinking } from './lab-thinking';
 import { cardEl } from './ui/card';
 import { button, h } from './ui/dom';
@@ -14,6 +16,7 @@ const LEVELS: Record<Level, string> = {
   3: '第 3 關：被攻擊了！（可以疊加 +2、+4）',
 };
 const rng = new Rng();
+const numberBox = document.querySelector<HTMLElement>('#refereeNumber')!;
 const stage = document.querySelector<HTMLElement>('#refereeStage')!;
 document.body.classList.toggle('color-blind', loadSettings(openStore()).colorBlind);
 
@@ -27,8 +30,8 @@ const labelled = (title: string, card: Card, note: string | null = null) =>
     note && h('small', {}, note),
   );
 
-function startRound(focus: boolean): void {
-  const round = makeRound(rng);
+function startRound(moveFocus: boolean, number = rng.int(1, MAX_NUMBER)): void {
+  const round = numberedRound(number);
   let score = 0;
 
   const show = (index: number, moveFocus: boolean): void => {
@@ -69,7 +72,7 @@ function startRound(focus: boolean): void {
   };
 
   const finish = (): void => {
-    const heading = h('h3', { tabindex: '-1' }, `你答對 ${score} / ${round.length} 題`);
+    const heading = h('h3', { tabindex: '-1' }, `題號 ${number}：你答對 ${score} / ${round.length} 題`);
     const praise =
       score === round.length
         ? '🏆 完美！規則裁判室歡迎你加入！'
@@ -88,7 +91,17 @@ function startRound(focus: boolean): void {
     heading.focus({ preventScroll: true });
   };
 
-  show(0, focus);
+  numberBox.replaceChildren(
+    numberForm({
+      id: 'roundNumber',
+      number,
+      note: '全班輸入同一個題號，就會拿到一樣的 10 題。',
+      onPick: (n) => startRound(true, n),
+      onRandom: () => startRound(true),
+    }),
+  );
+  show(0, moveFocus);
+  if (moveFocus) stage.scrollIntoView({ block: 'nearest' });
 }
 
 /** 公布答案，並列出裁判一步一步檢查了什麼。 */
