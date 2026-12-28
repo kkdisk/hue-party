@@ -14,7 +14,8 @@ export type QuipKind =
   | 'challenge'
   | 'challenge_fail'
   | 'swap'
-  | 'round_end';
+  | 'round_end'
+  | 'eliminated';
 
 export type CharacterId = 'pepper' | 'gulu' | 'rabbit' | 'uncle' | 'bot' | 'tutor';
 
@@ -45,6 +46,7 @@ export const OPPONENTS: readonly Character[] = [
       challenge_fail: ['什麼？你是說真的？', '哼，算你走運！'],
       swap: ['你的牌，拿來！', '換！不准說不要！'],
       round_end: ['夠辣吧！我贏了！', '就說我最強吧！'],
+      eliminated: ['不算！再來一場！', '可惡，我會回來的！'],
     },
   },
   {
@@ -64,6 +66,7 @@ export const OPPONENTS: readonly Character[] = [
       challenge_fail: ['咕嚕…聞錯了…', '原來是鼻子塞住了…'],
       swap: ['你那盤比較好吃！', '交換便當好不好？'],
       round_end: ['全部吃光光！', '咕嚕！贏了好開胃！'],
+      eliminated: ['我先去吃點心了…', '咕嚕…吃太多牌了…'],
     },
   },
   {
@@ -83,6 +86,7 @@ export const OPPONENTS: readonly Character[] = [
       challenge_fail: ['啊，衝太快了…', '搶跑犯規，嗚…'],
       swap: ['換一輛快的來！', '交棒！快快快！'],
       round_end: ['第一個衝過終點！', '咻！你看到我了嗎？'],
+      eliminated: ['引擎冒煙了…', '下一場我會更快！'],
     },
   },
   {
@@ -102,6 +106,7 @@ export const OPPONENTS: readonly Character[] = [
       challenge_fail: ['唉，看走眼了！', '錯怪你了，歹勢！'],
       swap: ['跟鄰居換個菜！', '來，有來有往嘛！'],
       round_end: ['慢慢來，比較快！', '薑還是老的辣！'],
+      eliminated: ['剩下的交給你了！', '我先回去泡茶啦！'],
     },
   },
   {
@@ -121,6 +126,7 @@ export const OPPONENTS: readonly Character[] = [
       challenge_fail: ['計算錯誤…不可能…', '測謊器需要送修…'],
       swap: ['資料交換中…', '開始同步手牌…'],
       round_end: ['任務完成，嗶！', '結果符合預測。'],
+      eliminated: ['系統關機中…', '能量不足，先離線…'],
     },
   },
 ];
@@ -152,6 +158,7 @@ export function quipCue(ev: GameEvent): { speaker: number; kind: QuipKind } | nu
     case 'jump_in':
     case 'swap':
     case 'round_end':
+    case 'eliminated':
       return by(ev.player, ev.kind);
     default:
       return null;

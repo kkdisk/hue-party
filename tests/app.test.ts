@@ -379,6 +379,10 @@ describe('存檔', () => {
     expect(loadStats(store)).toEqual(emptyStats());
     expect(sanitizeConfig({ aiCount: 99, target: '500', mode: 'x', name: '  ' })).toEqual(DEFAULT_CONFIG);
   });
+  test('最佳連勝不會比目前連勝少', () => {
+    const store = memory({ 'hue-party:stats:v1': '{"winStreak":4,"bestStreak":1}' });
+    expect(loadStats(store)).toMatchObject({ winStreak: 4, bestStreak: 4 });
+  });
   test('觸控確認預設關閉，已看提示會去重並過濾非法值', () => {
     const store = memory({
       'hue-party:settings:v1': '{"seenTips":["combo","combo","unknown","jumpIn"]}',

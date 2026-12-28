@@ -10,7 +10,7 @@ import {
   saveStats,
 } from './app/storage';
 import { DEFAULT_CONFIG, type GameConfig, isStarter, STARTER_CONFIG } from './game/config';
-import { equipped, gainsBetween, type Progress } from './game/progression';
+import { type Cosmetic, equipped, gainsBetween, type Progress } from './game/progression';
 import { saveGame } from './game/save';
 import { emptyStats } from './game/stats';
 import { setCardBack } from './ui/card';
@@ -61,6 +61,8 @@ const markProgress = () => {
 markProgress();
 
 const atTable = () => active.table.el.isConnected;
+
+const lookKey = (c: Cosmetic) => (c.kind === 'back' ? 'cardBack' : 'tableTheme');
 
 function applyLooks(): void {
   setCardBack(equipped('back', settings.cardBack, stats));
@@ -227,10 +229,11 @@ career.game.onRoundOver = () => {
       menu();
     },
     equip: (c) => {
-      settings[c.kind === 'back' ? 'cardBack' : 'tableTheme'] = c.id;
+      settings[lookKey(c)] = c.id;
       applyLooks();
       persist();
     },
+    worn: (c) => equipped(c.kind, settings[lookKey(c)], stats) === c.id,
   });
   const won = engine.players[engine.roundWinner!].isHuman || (over && engine.placements()[0].isHuman);
   if (won && !settings.reducedMotion) result.el.append(confetti());

@@ -17,7 +17,7 @@ import {
   type PlayableColor,
   sortHand,
 } from '../game/cards';
-import { pickQuip, quipCue } from '../game/characters';
+import { pickQuip, quipCue, TUTOR } from '../game/characters';
 import type { EventKind } from '../game/engine';
 import { Rng } from '../game/rng';
 import { pickRuleTip } from '../game/tips';
@@ -101,7 +101,11 @@ export class TableScreen {
     this.lastBtn = button('最後一張！', 'red', () => game.lastCard(), { class: 'last' });
     this.muteBtn = button('', 'white', () => this.toggleMute(), { class: 'icon' });
     this.sortBtn = button('', 'white', () => this.toggleSort(), { class: 'icon' });
-    this.status.append(this.clock, this.statusText);
+    this.status.append(
+      this.clock,
+      avatarEl({ name: TUTOR.name, isHuman: false }, 'coach'), // 教學時由小老師說話
+      this.statusText,
+    );
     const icon = (text: string, label: string, fn: () => void) =>
       button(text, 'white', fn, { class: 'icon', 'aria-label': label, title: label });
 
@@ -194,7 +198,7 @@ export class TableScreen {
     this.el.classList.toggle('my-turn', v.myTurn);
     this.el.classList.toggle('danger', v.pendingDraw > 0);
 
-    this.renderSeats(v.players.slice(1));
+    this.renderSeats(v.players.slice(1), v.mode !== 'single' && !v.tutorial);
     this.deckCount.textContent = `剩 ${v.deckCount} 張`;
     this.deck.classList.toggle('glow', v.canDraw);
     this.discard.replaceChildren(
@@ -232,7 +236,7 @@ export class TableScreen {
     this.statusText.textContent = armed ? `再點一次，出${cardName(armed)}` : (this.view?.statusText ?? '');
   }
 
-  private renderSeats(players: PlayerView[]): void {
+  private renderSeats(players: PlayerView[], scored: boolean): void {
     const names = new Set(players.map((p) => p.name));
     for (const [name, seat] of this.seats) {
       if (!names.has(name)) {
@@ -261,6 +265,7 @@ export class TableScreen {
       seat.count.textContent = String(p.cardCount);
       seat.count.setAttribute('aria-label', `${p.cardCount} 張牌`);
       seat.score.textContent = `${p.score} 分`;
+      seat.score.hidden = !scored; // 一局定勝負與教學不計分
       seat.catchBtn.hidden = !p.vulnerable;
     });
   }

@@ -943,10 +943,15 @@ legend {
   padding: 6px 18px;
   line-height: 1.4;
 }
-.tutorial.my-turn .status::before {
-  content: "🧑‍🏫";
+.avatar.coach {
+  display: none;
   flex: none;
-  font-size: 1.6em;
+  width: 36px;
+  height: 36px;
+  border-width: 2px;
+}
+.tutorial.my-turn .avatar.coach {
+  display: grid;
 }
 .clock {
   flex: none;

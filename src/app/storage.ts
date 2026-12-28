@@ -101,6 +101,7 @@ export function loadStats(store: KeyValueStore): CareerStats {
       stats[key] = Math.floor(value);
     }
   }
+  stats.bestStreak = Math.max(stats.bestStreak, stats.winStreak);
   return stats;
 }
 

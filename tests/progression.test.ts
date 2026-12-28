@@ -109,6 +109,26 @@ test('連勝：贏了累加、輸了歸零，最佳紀錄保留', () => {
   ]);
 });
 
+test('淘汰賽出局：連勝歸零，出局的電腦有台詞', () => {
+  const out = (loser: number) => {
+    const last = C('red', '1');
+    const hands = [0, 1, 2].map((i) => Array.from({ length: i === loser ? 5 : 2 }, () => C('blue', '1')));
+    const winner = loser === 0 ? 1 : 0;
+    hands[winner] = [last];
+    const e = rig({ current: winner, hands, rules: { elimination: true } });
+    e.play(winner, last);
+    return { e, events: e.popEvents() };
+  };
+  const stats = { ...emptyStats(), winStreak: 3, bestStreak: 3 };
+  const lost = out(0);
+  for (const ev of lost.events) recordCareer(stats, ev, lost.e);
+  expect([lost.e.phase, stats.winStreak, stats.bestStreak]).toEqual(['game_over', 0, 3]);
+  const cue = out(2)
+    .events.map(quipCue)
+    .find((c) => c?.kind === 'eliminated');
+  expect(cue).toEqual({ speaker: 2, kind: 'eliminated' });
+});
+
 describe('角色台詞', () => {
   test('每位對手在每種時機都有自己的話，而且不和別人重複', () => {
     const kinds = Object.keys(OPPONENTS[0].lines).sort();

@@ -476,6 +476,7 @@ async function rewards(reduced) {
   assert.equal((await count('dialog.result .ribbon')) > 0, !reduced, `${name}：彩帶`);
   assert.ok((await page.locator('.gains').textContent()).includes('升級'));
   assert.ok((await page.locator('dialog.result h2').textContent()).includes('3 連勝'), '結算顯示連勝');
+  assert.equal(await page.locator('.seat .score:visible').count(), 0, '一局定勝負不顯示分數');
   // 新外觀直接在結算換上，重新整理後仍在
   const unlock = (label) => page.locator('.unlock', { hasText: label }).locator('.btn');
   await unlock('海洋藍').click();

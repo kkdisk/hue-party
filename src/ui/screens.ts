@@ -471,6 +471,8 @@ export function statsDialog(s: CareerStats): void {
     ['抓到沒喊', `${s.caughtCount} 次`],
     ['質疑成功', `${s.successfulChallenges} 次`],
     ['插隊', `${s.jumpIns} 次`],
+    ['最多連出', `${s.bestCombo} 張`],
+    ['擊敗困難電腦', `${s.hardBeaten} 個`],
   ];
   infoDialog(
     '🏆 戰績與成就',
@@ -579,20 +581,27 @@ export function pauseDialog(a: {
   );
 }
 
+interface Looks {
+  equip: (c: Cosmetic) => void;
+  worn: (c: Cosmetic) => boolean;
+}
+
 /** 本局的經驗值進帳、升級與新解鎖的外觀。 */
-function gainsPanel({ xp, before, after, unlocks }: Gains, equip: (c: Cosmetic) => void): HTMLElement {
-  const buttons = unlocks.map((c) => {
-    const btn = button('換上', 'white', () => {
-      equip(c);
-      // 同一種外觀一次只能用一個，換了就讓另一個可以再選
-      unlocks.forEach((other, i) => {
-        if (other.kind !== c.kind) return;
-        buttons[i].disabled = other === c;
-        buttons[i].textContent = other === c ? '✓ 已換上' : '換上';
-      });
+function gainsPanel({ xp, before, after, unlocks }: Gains, looks: Looks): HTMLElement {
+  const buttons = unlocks.map((c) =>
+    button('', 'white', () => {
+      looks.equip(c);
+      refresh();
+    }),
+  );
+  // 同一種外觀一次只能用一個，換了就讓另一個可以再選
+  const refresh = () =>
+    unlocks.forEach((c, i) => {
+      const worn = looks.worn(c);
+      buttons[i].disabled = worn;
+      buttons[i].textContent = worn ? '✓ 已換上' : '換上';
     });
-    return btn;
-  });
+  refresh();
   const up = after.level > before.level;
   return h(
     'section',
@@ -614,7 +623,7 @@ export function resultDialog(
   e: GameEngine,
   gains: Gains,
   winStreak: number,
-  a: { next: () => void; menu: () => void; equip: (c: Cosmetic) => void },
+  a: { next: () => void; menu: () => void } & Looks,
 ): DialogHandle {
   const over = e.phase === 'game_over';
   const single = e.rules.targetScore === 0;
@@ -646,7 +655,7 @@ export function resultDialog(
       single ? `${winner.name} 最先出完手牌。` : `${winner.name} 出完手牌，拿下 ${e.lastRoundPoints} 分。`,
     ),
     h('ol', { class: 'ranking' }, ...ranking.map(row)),
-    gainsPanel(gains, a.equip),
+    gainsPanel(gains, a),
     h(
       'div',
       { class: 'row end' },
