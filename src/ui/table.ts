@@ -323,7 +323,7 @@ export class TableScreen {
     const comboCount = this.trackCombo(ev.kind, ev.player);
     if (b.instant) return;
     const flightMs = b.durationMs * 0.75;
-    const burst = Math.min(Math.max(1, ev.count), MAX_BURST);
+    const burst = Math.min(ev.count, MAX_BURST); // 沒牌可抽時是 0
     const each = burst > 1 ? flightMs * 0.6 : flightMs;
     const gap = burst > 1 ? (flightMs - each) / (burst - 1) : 0;
     this.sound.playEvent(ev, {

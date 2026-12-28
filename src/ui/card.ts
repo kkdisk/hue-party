@@ -45,18 +45,22 @@ function face(card: Card): string {
   const hex = HEX[card.color];
   const label = LABEL[card.rank] ?? card.rank;
   const iconic = ICON[card.rank] !== undefined;
+  const underlined = card.rank === '6' || card.rank === '9';
   let center: string;
   if (iconic) center = icon(card.rank, 56, 84, 52, hex, 3.4);
   else if (card.rank === 'wild') center = pie(56, 84, 39);
   else {
     const size = label.length > 1 ? 44 : 58;
+    // 棄牌堆的牌會旋轉，6 和 9 要靠底線分辨
+    const bar = (color: string, width: number) =>
+      `<path d="M46 113h20" stroke="${color}" stroke-width="${width}" stroke-linecap="round"/>`;
     center =
       (isWild(card) ? pie(56, 84, 39) : '') +
       `<g transform="translate(3 4)">${text(label, 56, 86, size, INK, 5)}</g>` +
-      text(label, 56, 86, size, isWild(card) ? '#fff' : hex, 5);
+      text(label, 56, 86, size, isWild(card) ? '#fff' : hex, 5) +
+      (underlined ? bar(INK, 9) + bar(hex, 4) : '');
   }
-  const line =
-    card.rank === '6' || card.rank === '9' ? '<path d="M14 34h12" stroke="#fff" stroke-width="3"/>' : '';
+  const line = underlined ? '<path d="M14 34h12" stroke="#fff" stroke-width="3"/>' : '';
   const corner =
     (iconic ? icon(card.rank, 20, 22, 19, '#fff', 3) : text(label, 20, 22, 21, '#fff', 4)) +
     line +

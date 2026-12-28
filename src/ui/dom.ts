@@ -60,7 +60,7 @@ export function openDialog(opts: DialogOptions, ...children: Child[]): DialogHan
     opts.onEscape?.();
   });
   el.addEventListener('keydown', (ev) => {
-    if (ev.repeat) return;
+    if (ev.repeat || ev.ctrlKey || ev.metaKey || ev.altKey) return;
     if (ev.key === 'Escape' && !opts.onEscape) ev.preventDefault();
     el.querySelector<HTMLButtonElement>(`button[data-key="${CSS.escape(ev.key)}"]`)?.click();
   });

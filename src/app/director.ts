@@ -62,6 +62,11 @@ export class Director {
     return this.playing !== null || this.queue.length > 0;
   }
 
+  /** 畫面上的盤面還沒跟上引擎（例如牌還在飛）。 */
+  get stale(): boolean {
+    return Boolean(this.playing?.commitAtEnd && this.playing.view) || this.queue.some((b) => b.view);
+  }
+
   enqueue(events: readonly GameEvent[], achievements: readonly Achievement[], view: TableView): void {
     const make = (ms: number, event: GameEvent | null, achievement: Achievement | null): Beat => ({
       event,

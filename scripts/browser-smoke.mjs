@@ -226,6 +226,8 @@ async function interactions() {
   await page.keyboard.press('Escape');
   assert.equal(await page.evaluate(() => window.__game.engine.players[0].hand.length), 3);
   await page.keyboard.press('1');
+  await page.keyboard.press('Control+1');
+  assert.equal(await page.locator('dialog.choice').count(), 1, '瀏覽器快捷鍵不會選到顏色');
   await page.keyboard.press('4');
   assert.equal(await page.evaluate(() => window.__game.engine.currentColor), 'blue');
 
@@ -322,7 +324,12 @@ async function tutorial(name, viewport, touch) {
     'null',
     '打完就清掉存檔',
   );
-  await page.getByRole('button', { name: '再來一場' }).click();
+  // 直接再來一場，或先回主選單（還重新整理）再開局，都會看到介紹
+  if (touch) {
+    await page.locator('dialog.result').getByRole('button', { name: '主選單' }).click();
+    await page.reload();
+    await page.getByRole('button', { name: '開始遊戲' }).click();
+  } else await page.getByRole('button', { name: '再來一場' }).click();
   await page.getByText('第一場完成').waitFor();
   assert.ok(await page.getByText('同號連出').locator('xpath=ancestor::label//input').isChecked());
   await page.screenshot({ path: `artifacts/${name}-second-setup.png` });

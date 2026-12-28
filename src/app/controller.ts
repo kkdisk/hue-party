@@ -230,6 +230,7 @@ export class GameController {
     if (!this.isMyTurn()) return;
     this.onTimeout();
     this.choosing = false;
+    this.director.fastForward(); // 連出的牌還在飛就先落定
     if (this.view()!.canPass) {
       this.onHint('⏰ 時間到！自動結束回合');
       this.pass();
@@ -322,7 +323,9 @@ export class GameController {
     this.schedule();
   }
 
+  /** 盤面還沒更新時不抽：玩家可能沒看到剛飛來的 +2 / +4，一按就吃下罰抽。 */
   draw = (): boolean =>
+    !this.director.stale &&
     !this.refuse(this.script?.checkDraw()) &&
     this.act((e) => {
       e.draw(HUMAN);

@@ -546,12 +546,9 @@ export class GameEngine {
       if (this.canPlay(card)) break;
     }
     const last = cards.at(-1) ?? null;
-    this.emit(
-      'draw',
-      cards.length > 1 ? `${player.name} 連抽了 ${cards.length} 張牌` : `${player.name} 抽了一張牌`,
-      index,
-      { card: last, target: index, count: Math.max(1, cards.length) },
-    );
+    const text =
+      cards.length === 0 ? '沒有牌可以抽' : cards.length === 1 ? '抽了一張牌' : `連抽了 ${cards.length} 張牌`;
+    this.emit('draw', `${player.name} ${text}`, index, { card: last, target: index, count: cards.length });
     if (last && this.canPlay(last))
       this.drawnCard = last; // 保留回合：可直接出這張或結束回合
     else this.advance(1);
@@ -646,6 +643,8 @@ export class GameEngine {
   }
 
   private advance(steps: number): void {
+    // 連出時先喊，卻沒打到剩一張：這次喊的不算，下次要重新喊
+    if (this.currentPlayer.hand.length > 1) this.currentPlayer.saidLast = false;
     this.current = this.nextIndex(steps);
     this.drawnCard = null;
     this.comboRank = null;

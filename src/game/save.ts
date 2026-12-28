@@ -1,25 +1,28 @@
 /** 牌局存檔：引擎狀態與純資料互轉。牌只存 uid，還原時檢查整副牌一張不多一張不少。 */
-import { buildDeck, type Card } from './cards';
+import { buildDeck, type Card, PLAYABLE_COLORS, RANKS } from './cards';
 import { buildPlayers, buildRules, type GameConfig, sanitizeConfig } from './config';
 import { DECK_SIZE, GameEngine } from './engine';
 import type { Rng } from './rng';
 
-const NUMBERS = [
-  'current',
-  'direction',
-  'pendingDraw',
-  'comboSteps',
-  'comboCount',
-  'maxPendingSeen',
-  'dealer',
-  'roundNo',
-  'lastRoundPoints',
-] as const;
+/** 整數欄位與最小值；座位與方向另外檢查。 */
+const MIN = {
+  current: 0,
+  direction: -1,
+  pendingDraw: 0,
+  comboSteps: 1,
+  comboCount: 0,
+  maxPendingSeen: 0,
+  dealer: 0,
+  roundNo: 1,
+  lastRoundPoints: 0,
+} as const;
+const NUMBERS = Object.keys(MIN) as (keyof typeof MIN)[];
 /** 玩家索引，或 null。 */
 const SEATS = ['lastVulnerable', 'wd4Suspect', 'roundWinner', 'pendingElimination'] as const;
 /** 其餘純量，照原樣存取。 */
 const PLAIN = ['phase', 'currentColor', 'comboRank', 'wd4Bluffed', 'wd4PrevColor'] as const;
 
+const atLeast = (value: unknown, min: number) => Number.isInteger(value) && (value as number) >= min;
 const uids = (cards: readonly Card[]) => cards.map((c) => c.uid);
 
 export function saveGame(config: GameConfig, e: GameEngine) {
@@ -72,7 +75,7 @@ export function loadGame(raw: unknown, rng?: Rng): { config: GameConfig; engine:
     e.players = s.players.map((p) => {
       const player = sit(p.seat);
       player.hand = take(p.hand);
-      check(Number.isInteger(p.score) && Number.isInteger(p.maxHand));
+      check(atLeast(p.score, 0) && atLeast(p.maxHand, 0));
       player.score = p.score;
       player.saidLast = p.saidLast === true;
       player.maxHandInRound = p.maxHand;
@@ -80,7 +83,7 @@ export function loadGame(raw: unknown, rng?: Rng): { config: GameConfig; engine:
     });
     e.eliminated = s.out.map((p) => {
       const player = sit(p.seat);
-      check(Number.isInteger(p.score));
+      check(atLeast(p.score, 0));
       player.score = p.score;
       return player;
     });
@@ -90,11 +93,15 @@ export function loadGame(raw: unknown, rng?: Rng): { config: GameConfig; engine:
     check(used.size === DECK_SIZE && e.discard.length > 0);
 
     const state = s.state as Record<string, unknown>;
-    for (const key of NUMBERS) check(Number.isInteger(state[key]));
-    for (const key of SEATS) check(state[key] === null || e.players[state[key] as number] !== undefined);
+    const seated = (v: unknown) => atLeast(v, 0) && (v as number) < e.players.length;
+    const nullOr = (v: unknown, options: readonly unknown[]) => v === null || options.includes(v);
+    for (const key of NUMBERS) check(atLeast(state[key], MIN[key]));
+    for (const key of SEATS) check(state[key] === null || seated(state[key]));
     check(state.phase === 'playing' || (state.phase === 'round_over' && state.roundWinner !== null));
-    check(e.players[state.current as number] !== undefined && Math.abs(state.direction as number) === 1);
-    check(['red', 'yellow', 'green', 'blue'].includes(state.currentColor as string));
+    check(seated(state.current) && seated(state.dealer) && Math.abs(state.direction as number) === 1);
+    check((PLAYABLE_COLORS as readonly unknown[]).includes(state.currentColor));
+    check(nullOr(state.comboRank, RANKS) && nullOr(state.wd4PrevColor, PLAYABLE_COLORS));
+    check(typeof state.wd4Bluffed === 'boolean');
     Object.assign(e, Object.fromEntries([...NUMBERS, ...SEATS, ...PLAIN].map((k) => [k, state[k]])));
     e.drawnCard = s.drawn === null ? null : deck[s.drawn];
     check(e.drawnCard === null || e.currentPlayer.hand.includes(e.drawnCard));

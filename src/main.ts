@@ -122,24 +122,23 @@ function setup(): void {
         '🌱 第一場先用基本規則，配 2 個簡單的對手。想挑戰的話，下面都可以改！',
       ),
     );
+  // 用基本規則打完第一場：介紹接下來多了哪些玩法
+  else if (settings.introRules)
+    show(
+      setupScreen(
+        lastConfig,
+        start,
+        menu,
+        '🎉 第一場完成！接下來加入連出、+2 / +4 疊加和質疑 +4，對手也會變強。覺得太難可以先關掉。',
+      ),
+    );
   else show(setupScreen(lastConfig, start, menu));
-}
-
-/** 用基本規則打完第一場：介紹接下來多了哪些玩法。 */
-function setupAfterStarter(): void {
-  show(
-    setupScreen(
-      settings.lastConfig,
-      start,
-      menu,
-      '🎉 第一場完成！接下來加入連出、+2 / +4 疊加和質疑 +4，對手也會變強。覺得太難可以先關掉。',
-    ),
-  );
 }
 
 function start(config: GameConfig): void {
   // 第一場的簡化設定只用一次，之後回到標準玩法
-  settings.lastConfig = firstMatch() && isStarter(config) ? { ...DEFAULT_CONFIG, name: config.name } : config;
+  settings.introRules = firstMatch() && isStarter(config);
+  settings.lastConfig = settings.introRules ? { ...DEFAULT_CONFIG, name: config.name } : config;
   persist();
   markProgress();
   career.table.reset();
@@ -214,7 +213,7 @@ career.game.onRoundOver = () => {
   result = resultDialog(engine, gainsBetween(mark, stats), {
     next: () => {
       close();
-      if (over && isStarter(career.game.config!)) setupAfterStarter();
+      if (over && settings.introRules) setup();
       else if (over) start(settings.lastConfig);
       else {
         markProgress();
@@ -247,8 +246,10 @@ addEventListener('click', (ev) => {
   if (ev.detail > 0 && document.activeElement instanceof HTMLButtonElement && atTable())
     document.activeElement.blur();
 });
-// 開關、選項與音量滑桿
-addEventListener('change', () => sound.play('button'));
+// 開關、選項與音量滑桿（暱稱欄不算）
+addEventListener('change', (ev) => {
+  if (!(ev.target instanceof HTMLInputElement && ev.target.type === 'text')) sound.play('button');
+});
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) pause();
 });

@@ -137,6 +137,27 @@ describe('流程', () => {
     vi.advanceTimersByTime(1500);
     expect(e.current).not.toBe(1);
   });
+  test('對手的 +4 還在飛時點牌堆，不會誤吃罰抽', () => {
+    const d4 = C('wild', 'wild4');
+    const e = rig({
+      n: 2,
+      current: 1,
+      hands: [
+        [C('blue', '1'), C('blue', '2')],
+        [d4, C('blue', '9')],
+      ],
+      rules: { challengeDrawFour: true },
+    });
+    const { c } = make(e);
+    c.director.fastForward();
+    e.play(1, d4, 'blue');
+    c.sync();
+    expect(c.draw()).toBe(false);
+    expect([e.players[0].hand.length, e.pendingDraw]).toEqual([2, 4]);
+    vi.advanceTimersByTime(450); // 落地後看得到 +4，就可以選擇抽牌
+    expect(c.draw()).toBe(true);
+    expect(e.players[0].hand).toHaveLength(6);
+  });
   test('不能出的牌會說明原因', () => {
     const bad = C('blue', '1');
     const { c, hints } = make(rig({ hands: [[bad, C('red', '1')]] }));
@@ -268,6 +289,7 @@ describe('存檔', () => {
     s.lastConfig = { ...s.lastConfig, aiCount: 5, mode: 'quick' };
     s.cardBack = 'gold';
     s.tutorialSeen = true;
+    s.introRules = true;
     saveSettings(store, s);
     saveStats(store, { ...emptyStats(), xp: 321, gamesWon: 2, unlocked: ['first_win'] });
     expect(loadSettings(store)).toEqual(s);
@@ -331,6 +353,15 @@ describe('存檔', () => {
       broken((g) => void (g.state.current = 9)),
       broken((g) => void (g.state.phase = 'x')),
       broken((g) => g.players.pop()),
+      broken((g) => void (g.players[0].score = -1)),
+      broken((g) => void (g.state.pendingDraw = -2)),
+      broken((g) => void (g.state.comboSteps = 0)),
+      broken((g) => void (g.state.dealer = 9)),
+      broken((g) => void (g.state.roundNo = 0)),
+      broken((g) => void (g.state.lastVulnerable = 'length')),
+      broken((g) => void (g.state.comboRank = 'x')),
+      broken((g) => void (g.state.wd4PrevColor = 'pink')),
+      broken((g) => void (g.state.wd4Bluffed = 'yes')),
     ])
       expect(load(text)).toBeNull();
   });

@@ -21,6 +21,8 @@ export interface Settings {
   cardBack: string;
   tableTheme: string;
   tutorialSeen: boolean;
+  /** 第一場用了基本規則，下次開局要介紹進階玩法。 */
+  introRules: boolean;
   lastConfig: GameConfig;
 }
 
@@ -71,6 +73,7 @@ export function loadSettings(store: KeyValueStore, prefersReducedMotion = false)
     cardBack: text('cardBack'),
     tableTheme: text('tableTheme'),
     tutorialSeen: bool('tutorialSeen', false),
+    introRules: bool('introRules', false),
     lastConfig: raw.lastConfig ? sanitizeConfig(raw.lastConfig) : { ...DEFAULT_CONFIG },
   };
 }

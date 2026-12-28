@@ -86,6 +86,14 @@ describe('基本規則', () => {
   });
 });
 
+test('沒有牌可抽時照實說明並換人', () => {
+  const e = rig();
+  e.drawPile = [];
+  expect(e.draw(0)).toEqual([]);
+  expect(e.popEvents()[0]).toMatchObject({ kind: 'draw', count: 0, card: null, text: 'P0 沒有牌可以抽' });
+  expect(e.current).toBe(1);
+});
+
 describe('罰抽與質疑', () => {
   test('不疊加時下家直接抽兩張並跳過', () => {
     const d = C('red', 'draw2');
@@ -179,6 +187,22 @@ describe('最後一張', () => {
 });
 
 describe('村規', () => {
+  test('連出時先喊，結束回合還剩兩張以上就不算數', () => {
+    const [a, b] = [C('red', '7'), C('blue', '7')];
+    const e = rig({ hands: [[a, b, C('green', '1'), C('green', '2')]] });
+    e.play(0, a);
+    e.callLast(0);
+    e.passTurn(0);
+    expect(e.players[0].saidLast).toBe(false);
+  });
+  test('連出時先喊，連到剩一張仍然有效', () => {
+    const [a, b] = [C('red', '7'), C('blue', '7')];
+    const e = rig({ hands: [[a, b, C('green', '1')]] });
+    e.play(0, a);
+    e.callLast(0);
+    e.play(0, b);
+    expect([e.players[0].saidLast, e.lastVulnerable]).toEqual([true, null]);
+  });
   test('同號連出後可繼續或結束', () => {
     const [a, b] = [C('red', '7'), C('blue', '7')];
     const e = rig({ hands: [[a, b, C('green', '1')]] });
