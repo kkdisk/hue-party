@@ -1,0 +1,221 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 732" width="960" height="732" role="img" aria-labelledby="title desc">
+  <title id="title">四色派對 Hue Party 系統架構圖</title>
+  <desc id="desc">三個小隊一起分工合作：畫面與音效組、流程大管家、規則裁判室，以及瀏覽器小抽屜。流程是點牌、問裁判、回結果、存檔、演動畫；下方說明電腦怎麼出牌、點錯牌會怎樣、為什麼分三隊，以及小字典。</desc>
+  <defs>
+    <pattern id="dots" width="28" height="28" patternUnits="userSpaceOnUse">
+      <circle cx="14" cy="14" r="2.2" fill="#ded7ff" />
+    </pattern>
+    <marker id="arrowYellow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M1 1.5L9 5L1 8.5Z" fill="#d99a00" />
+    </marker>
+    <marker id="arrowBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M1 1.5L9 5L1 8.5Z" fill="#2f80ed" />
+    </marker>
+    <marker id="arrowRed" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M1 1.5L9 5L1 8.5Z" fill="#ff4d5e" />
+    </marker>
+    <marker id="arrowGreen" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M1 1.5L9 5L1 8.5Z" fill="#2fbf71" />
+    </marker>
+    <clipPath id="clipLeft">
+      <rect x="48" y="102" width="232" height="190" rx="16" />
+    </clipPath>
+    <clipPath id="clipMid">
+      <rect x="364" y="102" width="232" height="190" rx="16" />
+    </clipPath>
+    <clipPath id="clipRight">
+      <rect x="680" y="102" width="232" height="190" rx="16" />
+    </clipPath>
+    <clipPath id="clipStore">
+      <rect x="250" y="326" width="460" height="58" rx="16" />
+    </clipPath>
+  </defs>
+
+  <style>
+    text {
+      font-family: "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", system-ui, sans-serif;
+    }
+  </style>
+
+  <!-- 背景 -->
+  <rect width="960" height="732" rx="20" fill="#f3f0ff" />
+  <rect width="960" height="732" rx="20" fill="url(#dots)" />
+
+  <!-- 頂部標題 -->
+  <text x="480" y="46" text-anchor="middle" font-size="28" font-weight="800" fill="#1f1a3a">四色派對 Hue Party 系統架構圖</text>
+  <text x="480" y="72" text-anchor="middle" font-size="14" font-weight="600" fill="#4a4370">三個小隊一起分工合作，打開瀏覽器就能玩！</text>
+
+  <!-- 箭頭與標籤 -->
+  <g>
+    <path d="M284 172 L358 172" fill="none" stroke="#d99a00" stroke-width="3.5" stroke-linecap="round" marker-end="url(#arrowYellow)" />
+    <rect x="285" y="138" width="74" height="24" rx="12" fill="#ffffff" stroke="#d99a00" stroke-width="2" />
+    <text x="322" y="154" text-anchor="middle" font-size="12" font-weight="700" fill="#1f1a3a">① 點牌</text>
+  </g>
+  <g>
+    <path d="M600 172 L674 172" fill="none" stroke="#2f80ed" stroke-width="3.5" stroke-linecap="round" marker-end="url(#arrowBlue)" />
+    <rect x="601" y="138" width="74" height="24" rx="12" fill="#ffffff" stroke="#2f80ed" stroke-width="2" />
+    <text x="638" y="154" text-anchor="middle" font-size="12" font-weight="700" fill="#1f1a3a">② 能出？</text>
+  </g>
+  <g>
+    <path d="M674 222 L600 222" fill="none" stroke="#ff4d5e" stroke-width="3.5" stroke-linecap="round" marker-end="url(#arrowRed)" />
+    <rect x="598" y="232" width="80" height="24" rx="12" fill="#ffffff" stroke="#ff4d5e" stroke-width="2" />
+    <text x="638" y="248" text-anchor="middle" font-size="12" font-weight="700" fill="#1f1a3a">③ 回結果</text>
+  </g>
+  <g>
+    <path d="M358 222 L284 222" fill="none" stroke="#2f80ed" stroke-width="3.5" stroke-linecap="round" marker-end="url(#arrowBlue)" />
+    <rect x="282" y="232" width="80" height="24" rx="12" fill="#ffffff" stroke="#2f80ed" stroke-width="2" />
+    <text x="322" y="248" text-anchor="middle" font-size="12" font-weight="700" fill="#1f1a3a">⑤ 演動畫</text>
+  </g>
+  <g>
+    <path d="M480 296 L480 321" fill="none" stroke="#2fbf71" stroke-width="3.5" stroke-linecap="round" marker-start="url(#arrowGreen)" marker-end="url(#arrowGreen)" />
+    <rect x="492" y="297" width="116" height="22" rx="11" fill="#ffffff" stroke="#2fbf71" stroke-width="1.8" />
+    <text x="550" y="312" text-anchor="middle" font-size="12" font-weight="700" fill="#1f1a3a">④ 存檔／讀取</text>
+  </g>
+
+  <!-- 左卡片：畫面與音效組 -->
+  <g>
+    <rect x="52" y="106" width="232" height="190" rx="16" fill="#1f1a3a" opacity="0.18" />
+    <rect x="48" y="102" width="232" height="190" rx="16" fill="#ffffff" stroke="#1f1a3a" stroke-width="3" />
+    <g clip-path="url(#clipLeft)">
+      <rect x="48" y="102" width="232" height="44" fill="#ffc83d" />
+      <line x1="48" y1="146" x2="280" y2="146" stroke="#1f1a3a" stroke-width="2.5" />
+    </g>
+    <text x="64" y="130" font-size="16" font-weight="800" fill="#1f1a3a">畫面與音效組</text>
+    <text x="266" y="129" text-anchor="end" font-size="12" font-weight="700" fill="#1f1a3a" opacity="0.78">src/ui/</text>
+    <g transform="translate(118, 156)">
+      <g transform="rotate(-14 14 26)">
+        <rect x="2" y="4" width="26" height="36" rx="5" fill="#ff4d5e" stroke="#1f1a3a" stroke-width="2" />
+        <circle cx="15" cy="22" r="7" fill="#fff" stroke="#1f1a3a" stroke-width="1.5" />
+      </g>
+      <g transform="rotate(-2 26 24)">
+        <rect x="14" y="2" width="26" height="36" rx="5" fill="#2fbf71" stroke="#1f1a3a" stroke-width="2" />
+        <circle cx="27" cy="20" r="7" fill="#fff" stroke="#1f1a3a" stroke-width="1.5" />
+      </g>
+      <g transform="rotate(12 40 24)">
+        <rect x="28" y="4" width="26" height="36" rx="5" fill="#2f80ed" stroke="#1f1a3a" stroke-width="2" />
+        <circle cx="41" cy="22" r="7" fill="#fff" stroke="#1f1a3a" stroke-width="1.5" />
+        <text x="41" y="26" text-anchor="middle" font-size="12" font-weight="800" fill="#2f80ed">5</text>
+      </g>
+      <path d="M68 30 L68 12 L80 9 L80 26" fill="none" stroke="#1f1a3a" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+      <circle cx="64.5" cy="30" r="4" fill="#ffc83d" stroke="#1f1a3a" stroke-width="1.8" />
+      <circle cx="76.5" cy="26" r="4" fill="#ff4d5e" stroke="#1f1a3a" stroke-width="1.8" />
+      <path d="M-8 12 L-5 15 L-2 12 L-5 9 Z" fill="#ffc83d" stroke="#1f1a3a" stroke-width="1.2" />
+    </g>
+    <text x="64" y="222" font-size="13" font-weight="600" fill="#1f1a3a">• 畫出牌桌、卡牌與頭像</text>
+    <text x="64" y="246" font-size="13" font-weight="600" fill="#1f1a3a">• 播放飛牌、彩帶與音效</text>
+    <text x="64" y="270" font-size="13" font-weight="600" fill="#1f1a3a">• 收到點擊，通知大管家</text>
+  </g>
+
+  <!-- 中卡片：流程大管家 -->
+  <g>
+    <rect x="368" y="106" width="232" height="190" rx="16" fill="#1f1a3a" opacity="0.18" />
+    <rect x="364" y="102" width="232" height="190" rx="16" fill="#ffffff" stroke="#1f1a3a" stroke-width="3" />
+    <g clip-path="url(#clipMid)">
+      <rect x="364" y="102" width="232" height="44" fill="#2f80ed" />
+      <line x1="364" y1="146" x2="596" y2="146" stroke="#1f1a3a" stroke-width="2.5" />
+    </g>
+    <text x="380" y="130" font-size="16" font-weight="800" fill="#ffffff">流程大管家</text>
+    <text x="582" y="129" text-anchor="end" font-size="12" font-weight="700" fill="#e8f1ff">src/app/</text>
+    <g transform="translate(435, 156)">
+      <rect x="0" y="12" width="46" height="30" rx="4" fill="#4a4370" stroke="#1f1a3a" stroke-width="2" />
+      <path d="M0 12 L46 4 L48 12 L2 19 Z" fill="#fff" stroke="#1f1a3a" stroke-width="2" stroke-linejoin="round" />
+      <path d="M9 11 L14 17 M21 9 L26 15 M33 7 L38 13" stroke="#1f1a3a" stroke-width="3" />
+      <path d="M19 22 L31 28 L19 34 Z" fill="#ffc83d" stroke="#1f1a3a" stroke-width="1.6" stroke-linejoin="round" />
+      <rect x="65" y="4" width="12" height="5" rx="2" fill="#ffc83d" stroke="#1f1a3a" stroke-width="1.6" />
+      <circle cx="71" cy="25" r="16" fill="#fff" stroke="#1f1a3a" stroke-width="2.2" />
+      <circle cx="71" cy="25" r="11" fill="#cfe3ff" />
+      <path d="M71 25 L71 16 M71 25 L78 27" stroke="#1f1a3a" stroke-width="2.4" stroke-linecap="round" />
+    </g>
+    <text x="380" y="222" font-size="13" font-weight="600" fill="#1f1a3a">• 安排輪到你或電腦行動</text>
+    <text x="380" y="246" font-size="13" font-weight="600" fill="#1f1a3a">• 當導演排隊播放動畫</text>
+    <text x="380" y="270" font-size="13" font-weight="600" fill="#1f1a3a">• 隨時幫你自動存檔</text>
+  </g>
+
+  <!-- 右卡片：規則裁判室 -->
+  <g>
+    <rect x="684" y="106" width="232" height="190" rx="16" fill="#1f1a3a" opacity="0.18" />
+    <rect x="680" y="102" width="232" height="190" rx="16" fill="#ffffff" stroke="#1f1a3a" stroke-width="3" />
+    <g clip-path="url(#clipRight)">
+      <rect x="680" y="102" width="232" height="44" fill="#ff4d5e" />
+      <line x1="680" y1="146" x2="912" y2="146" stroke="#1f1a3a" stroke-width="2.5" />
+    </g>
+    <text x="696" y="130" font-size="16" font-weight="800" fill="#ffffff">規則裁判室</text>
+    <text x="898" y="129" text-anchor="end" font-size="12" font-weight="700" fill="#ffe8ea">src/game/</text>
+    <g transform="translate(752, 155)">
+      <line x1="20" y1="8" x2="20" y2="2" stroke="#1f1a3a" stroke-width="2" />
+      <circle cx="20" cy="2" r="2.6" fill="#ff4d5e" stroke="#1f1a3a" stroke-width="1.5" />
+      <rect x="2" y="10" width="36" height="29" rx="7" fill="#c8c3e0" stroke="#1f1a3a" stroke-width="2" />
+      <rect x="7" y="16" width="26" height="16" rx="4" fill="#1f1a3a" />
+      <rect x="12" y="21" width="5" height="5" rx="1" fill="#6ff0ff" />
+      <rect x="23" y="21" width="5" height="5" rx="1" fill="#6ff0ff" />
+      <rect x="15" y="28" width="10" height="2" rx="1" fill="#6ff0ff" />
+      <path d="M56 12 H82 V22 Q82 32 69 32 Q56 32 56 22 Z" fill="#ffc83d" stroke="#1f1a3a" stroke-width="2" />
+      <path d="M56 15 H51 Q51 24 57 24 M82 15 H87 Q87 24 81 24" fill="none" stroke="#1f1a3a" stroke-width="2" />
+      <rect x="66" y="32" width="6" height="6" fill="#ffc83d" stroke="#1f1a3a" stroke-width="1.8" />
+      <rect x="59" y="37" width="20" height="5" rx="2" fill="#2f80ed" stroke="#1f1a3a" stroke-width="1.8" />
+    </g>
+    <text x="696" y="222" font-size="13" font-weight="600" fill="#1f1a3a">• 裁判檢查能不能出牌</text>
+    <text x="696" y="246" font-size="13" font-weight="600" fill="#1f1a3a">• 電腦思考（不偷看牌）</text>
+    <text x="696" y="270" font-size="13" font-weight="600" fill="#1f1a3a">• 計算分數、連勝與成就</text>
+  </g>
+
+  <!-- 下方橫卡片：瀏覽器小抽屜 -->
+  <g>
+    <rect x="254" y="330" width="460" height="58" rx="16" fill="#1f1a3a" opacity="0.16" />
+    <rect x="250" y="326" width="460" height="58" rx="16" fill="#ffffff" stroke="#1f1a3a" stroke-width="3" />
+    <g clip-path="url(#clipStore)">
+      <rect x="250" y="326" width="16" height="58" fill="#2fbf71" />
+      <line x1="266" y1="326" x2="266" y2="384" stroke="#1f1a3a" stroke-width="2.5" />
+    </g>
+    <g transform="translate(278, 337)">
+      <rect x="0" y="0" width="38" height="36" rx="6" fill="#7edda9" stroke="#1f1a3a" stroke-width="2" />
+      <line x1="0" y1="18" x2="38" y2="18" stroke="#1f1a3a" stroke-width="2" />
+      <rect x="13" y="7" width="12" height="4" rx="2" fill="#fff" stroke="#1f1a3a" stroke-width="1.5" />
+      <rect x="13" y="25" width="12" height="4" rx="2" fill="#fff" stroke="#1f1a3a" stroke-width="1.5" />
+    </g>
+    <text x="328" y="350" font-size="15" font-weight="800" fill="#1f1a3a">瀏覽器小抽屜</text>
+    <text x="442" y="349" font-size="12" font-weight="700" fill="#4a4370">localStorage</text>
+    <text x="328" y="372" font-size="12.5" font-weight="600" fill="#4a4370">記住牌局存檔、設定、連勝與外觀（免帳號、免伺服器！）</text>
+  </g>
+
+  <!-- 補充說明 -->
+  <g>
+    <rect x="48" y="408" width="232" height="154" rx="16" fill="#e8f1ff" stroke="#1f1a3a" stroke-width="2.5" />
+    <text x="64" y="434" font-size="15" font-weight="800" fill="#1f1a3a">🤖 換電腦出牌</text>
+    <text x="64" y="459" font-size="13" font-weight="600" fill="#1f1a3a">動畫演完，換電腦想一想。</text>
+    <text x="64" y="481" font-size="13" font-weight="600" fill="#1f1a3a">它只看自己的牌和公開資訊，</text>
+    <text x="64" y="503" font-size="13" font-weight="600" fill="#1f1a3a">幫能出的牌打分數再挑一張。</text>
+    <text x="64" y="525" font-size="13" font-weight="600" fill="#1f1a3a">簡單的電腦比較常亂選，</text>
+    <text x="64" y="547" font-size="13" font-weight="600" fill="#1f1a3a">困難的電腦幾乎都選最高分。</text>
+  </g>
+  <g>
+    <rect x="364" y="408" width="232" height="154" rx="16" fill="#ffe8ea" stroke="#1f1a3a" stroke-width="2.5" />
+    <text x="380" y="434" font-size="15" font-weight="800" fill="#1f1a3a">❌ 點錯牌會怎樣？</text>
+    <text x="380" y="459" font-size="13" font-weight="600" fill="#1f1a3a">桌上是紅 5，你卻點了藍 8。</text>
+    <text x="380" y="481" font-size="13" font-weight="600" fill="#1f1a3a">顏色和數字都不一樣，</text>
+    <text x="380" y="503" font-size="13" font-weight="600" fill="#1f1a3a">裁判就說「不行！」</text>
+    <text x="380" y="525" font-size="13" font-weight="600" fill="#1f1a3a">牌會留在你手上，</text>
+    <text x="380" y="547" font-size="13" font-weight="600" fill="#1f1a3a">畫面會告訴你原因。</text>
+  </g>
+  <g>
+    <rect x="680" y="408" width="232" height="154" rx="16" fill="#e3f8ec" stroke="#1f1a3a" stroke-width="2.5" />
+    <text x="696" y="434" font-size="15" font-weight="800" fill="#1f1a3a">👥 為什麼分三隊？</text>
+    <text x="696" y="459" font-size="13" font-weight="600" fill="#1f1a3a">就像餐廳有外場、店長和廚房，</text>
+    <text x="696" y="481" font-size="13" font-weight="600" fill="#1f1a3a">每個人專心做好一件事。</text>
+    <text x="696" y="503" font-size="13" font-weight="600" fill="#1f1a3a">想換牌桌的顏色，</text>
+    <text x="696" y="525" font-size="13" font-weight="600" fill="#1f1a3a">找畫面組就好，</text>
+    <text x="696" y="547" font-size="13" font-weight="600" fill="#1f1a3a">不用動到裁判的規則。</text>
+  </g>
+
+  <!-- 小字典 -->
+  <g font-size="13" font-weight="600" fill="#1f1a3a">
+    <rect x="48" y="576" width="864" height="92" rx="16" fill="#ffffff" stroke="#1f1a3a" stroke-width="2.5" />
+    <text x="64" y="602"><tspan font-weight="800">📖 localStorage：</tspan>瀏覽器幫網站保管資料的地方。換一台裝置或清除瀏覽器資料，紀錄就不會跟著你。</text>
+    <text x="64" y="627"><tspan font-weight="800">📖 伺服器：</tspan>透過網路幫大家傳送或保存資料的電腦。四色派對的牌局都在你自己的瀏覽器裡進行。</text>
+    <text x="64" y="652"><tspan font-weight="800">📖 src/：</tspan>放程式碼的資料夾，是英文 source（來源）的縮寫。</text>
+  </g>
+
+  <!-- 底部小知識膠囊條 -->
+  <rect x="115" y="684" width="730" height="34" rx="17" fill="#fff0c2" stroke="#1f1a3a" stroke-width="2.5" />
+  <text x="480" y="706" text-anchor="middle" font-size="13.5" font-weight="700" fill="#1f1a3a">✨ 小秘密：規則裁判室完全不碰畫面，所以不用打開遊戲，也能自動檢查規則對不對！</text>
+</svg>

@@ -39,6 +39,12 @@ npm run test:browser -- phone rewards  # 只跑其中幾項
 
 介面新增中文字後，請重跑 `scripts/subset-fonts.py`，否則新字會用系統字型顯示。
 
+## 系統架構
+
+![四色派對系統架構圖](doc/architecture.svg)
+
+也可以用瀏覽器打開 [doc/architecture.html](doc/architecture.html)，一步步點選流程動畫或下載 PNG 圖片。
+
 ## 授權與聲明
 
 - 本作為獨立製作，與任何市售卡牌遊戲的廠商或商標無關；牌面為原創設計。

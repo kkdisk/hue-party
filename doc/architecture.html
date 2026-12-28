@@ -1,0 +1,609 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>四色派對 Hue Party 系統架構圖</title>
+  <style>
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      padding: 20px 14px;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      place-items: center;
+      background-color: #f3f0ff;
+      background-image: radial-gradient(circle, #ded7ff 2.2px, transparent 2.6px);
+      background-size: 28px 28px;
+      color: #1f1a3a;
+      font-family: "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", system-ui, sans-serif;
+    }
+    .sheet {
+      width: min(980px, 100%);
+      padding: 20px;
+      border: 3px solid #1f1a3a;
+      border-radius: 22px;
+      background: #ffffff;
+      box-shadow: 0 7px 0 #1f1a3a;
+    }
+    header {
+      text-align: center;
+      margin-bottom: 14px;
+    }
+    header h1 {
+      margin: 0;
+      font-size: clamp(1.35rem, 3.6vw, 1.85rem);
+      font-weight: 800;
+    }
+    header p {
+      margin: 6px 0 0;
+      color: #4a4370;
+      font-size: 0.95rem;
+      font-weight: 600;
+    }
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-bottom: 12px;
+      border-bottom: 2px solid #e7e2ff;
+    }
+    .steps {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    button {
+      min-height: 36px;
+      padding: 6px 13px;
+      border: 2.5px solid #1f1a3a;
+      border-radius: 999px;
+      background: #ffffff;
+      color: #1f1a3a;
+      font: inherit;
+      font-size: 0.85rem;
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: 0 3px 0 #1f1a3a;
+      transition: transform 0.08s ease, box-shadow 0.08s ease, background-color 0.15s ease;
+    }
+    button:active {
+      transform: translateY(3px);
+      box-shadow: 0 0 0 #1f1a3a;
+    }
+    button:focus-visible {
+      outline: 3px solid #2f80ed;
+      outline-offset: 2px;
+    }
+    .step-btn[aria-pressed="true"] {
+      background: #ffc83d;
+    }
+    .export-btn {
+      background: #5dd694;
+      white-space: nowrap;
+    }
+    .diagram-wrap {
+      width: 100%;
+      overflow-x: auto;
+      padding: 12px 0 8px;
+    }
+    #archSvg {
+      display: block;
+      width: 100%;
+      min-width: 820px; /* 手機上寧可左右滑，也不要把字縮到看不清楚 */
+      height: auto;
+    }
+    .arch-node {
+      cursor: pointer;
+      transition: opacity 220ms ease;
+    }
+    .arch-edge {
+      transition: opacity 220ms ease;
+    }
+    .dimmed {
+      opacity: 0.3;
+    }
+    @keyframes dashFlow {
+      to {
+        stroke-dashoffset: -24;
+      }
+    }
+    .flow-active {
+      stroke-dasharray: 8 4;
+      animation: dashFlow 0.7s linear infinite;
+    }
+    .caption {
+      margin: 0;
+      padding: 10px 14px;
+      border: 2.5px solid #1f1a3a;
+      border-radius: 14px;
+      background: #fff0c2;
+      font-size: 0.95rem;
+      font-weight: 600;
+      line-height: 1.5;
+    }
+    .swipe-hint {
+      display: none;
+      margin: 10px 0 0;
+      color: #4a4370;
+      font-size: 0.85rem;
+      font-weight: 600;
+    }
+    @media (max-width: 880px) {
+      .swipe-hint {
+        display: block;
+      }
+    }
+    .more {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+      gap: 12px;
+      margin-top: 16px;
+    }
+    .more section {
+      padding: 12px 16px;
+      border: 2.5px solid #1f1a3a;
+      border-radius: 14px;
+    }
+    .more h2 {
+      margin: 0 0 6px;
+      font-size: 1.05rem;
+      font-weight: 800;
+    }
+    .more p,
+    .more dl {
+      margin: 0;
+      font-size: 0.95rem;
+      line-height: 1.65;
+    }
+    .more p + p {
+      margin-top: 6px;
+    }
+    .more dt {
+      font-weight: 800;
+    }
+    .more dd {
+      margin: 0 0 6px;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .flow-active {
+        animation: none;
+      }
+      .arch-node,
+      .arch-edge,
+      button {
+        transition: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="sheet">
+    <header>
+      <h1>四色派對 Hue Party 系統架構圖</h1>
+      <p>三個小隊一起分工合作，打開瀏覽器就能玩！點按鈕或卡片就能一步一步看懂運作流程</p>
+    </header>
+
+    <div class="toolbar">
+      <div class="steps" role="group" aria-label="架構流程步驟">
+        <button type="button" class="step-btn" data-mode="all" aria-pressed="true">總覽</button>
+        <button type="button" class="step-btn" data-mode="1" aria-pressed="false">① 點牌</button>
+        <button type="button" class="step-btn" data-mode="2" aria-pressed="false">② 問裁判</button>
+        <button type="button" class="step-btn" data-mode="3" aria-pressed="false">③ 回結果</button>
+        <button type="button" class="step-btn" data-mode="4" aria-pressed="false">④ 存檔</button>
+        <button type="button" class="step-btn" data-mode="5" aria-pressed="false">⑤ 演動畫</button>
+        <button type="button" class="step-btn" data-mode="bot" aria-pressed="false">🤖 換電腦</button>
+        <button type="button" class="step-btn" data-mode="wrong" aria-pressed="false">❌ 點錯牌</button>
+        <button type="button" id="nextBtn">下一步 →</button>
+        <button type="button" id="playBtn">▶ 演一遍</button>
+      </div>
+      <button type="button" id="exportBtn" class="export-btn">下載 PNG</button>
+    </div>
+
+    <p class="swipe-hint">👉 圖可以左右滑動</p>
+    <div class="diagram-wrap" id="diagramWrap">
+      <svg id="archSvg" viewBox="0 0 900 310" role="img" aria-label="四色派對系統架構圖：畫面與音效組、流程大管家、規則裁判室與瀏覽器小抽屜的合作關係">
+        <defs>
+          <marker id="arrowYellow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M1 1.5L9 5L1 8.5Z" fill="#d99a00" />
+          </marker>
+          <marker id="arrowBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M1 1.5L9 5L1 8.5Z" fill="#2f80ed" />
+          </marker>
+          <marker id="arrowRed" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M1 1.5L9 5L1 8.5Z" fill="#ff4d5e" />
+          </marker>
+          <marker id="arrowGreen" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M1 1.5L9 5L1 8.5Z" fill="#2fbf71" />
+          </marker>
+          <clipPath id="clipLeft">
+            <rect x="18" y="18" width="232" height="190" rx="16" />
+          </clipPath>
+          <clipPath id="clipMid">
+            <rect x="334" y="18" width="232" height="190" rx="16" />
+          </clipPath>
+          <clipPath id="clipRight">
+            <rect x="650" y="18" width="232" height="190" rx="16" />
+          </clipPath>
+          <clipPath id="clipStore">
+            <rect x="220" y="242" width="460" height="58" rx="16" />
+          </clipPath>
+        </defs>
+
+        <!-- 左 → 中 上箭頭：① 點牌 -->
+        <g id="edge-1" class="arch-edge">
+          <path id="path-1" d="M254 88 L328 88" fill="none" stroke="#d99a00" stroke-width="3.5" stroke-linecap="round" marker-end="url(#arrowYellow)" />
+          <rect x="255" y="54" width="74" height="24" rx="12" fill="#ffffff" stroke="#d99a00" stroke-width="2" />
+          <text x="292" y="70" text-anchor="middle" font-size="12" font-weight="700" fill="#1f1a3a">① 點牌</text>
+        </g>
+
+        <!-- 中 → 右 上箭頭：② 能出？ -->
+        <g id="edge-2" class="arch-edge">
+          <path id="path-2" d="M570 88 L644 88" fill="none" stroke="#2f80ed" stroke-width="3.5" stroke-linecap="round" marker-end="url(#arrowBlue)" />
+          <rect x="571" y="54" width="74" height="24" rx="12" fill="#ffffff" stroke="#2f80ed" stroke-width="2" />
+          <text x="608" y="70" text-anchor="middle" font-size="12" font-weight="700" fill="#1f1a3a">② 能出？</text>
+        </g>
+
+        <!-- 右 → 中 下箭頭：③ 回結果 -->
+        <g id="edge-3" class="arch-edge">
+          <path id="path-3" d="M644 138 L570 138" fill="none" stroke="#ff4d5e" stroke-width="3.5" stroke-linecap="round" marker-end="url(#arrowRed)" />
+          <rect x="568" y="148" width="80" height="24" rx="12" fill="#ffffff" stroke="#ff4d5e" stroke-width="2" />
+          <text x="608" y="164" text-anchor="middle" font-size="12" font-weight="700" fill="#1f1a3a">③ 回結果</text>
+        </g>
+
+        <!-- 中 → 左 下箭頭：⑤ 演動畫 -->
+        <g id="edge-5" class="arch-edge">
+          <path id="path-5" d="M328 138 L254 138" fill="none" stroke="#2f80ed" stroke-width="3.5" stroke-linecap="round" marker-end="url(#arrowBlue)" />
+          <rect x="252" y="148" width="80" height="24" rx="12" fill="#ffffff" stroke="#2f80ed" stroke-width="2" />
+          <text x="292" y="164" text-anchor="middle" font-size="12" font-weight="700" fill="#1f1a3a">⑤ 演動畫</text>
+        </g>
+
+        <!-- 中 ⇄ 下 雙向箭頭：④ 存檔／讀取 -->
+        <g id="edge-save" class="arch-edge">
+          <path id="path-save" d="M450 212 L450 237" fill="none" stroke="#2fbf71" stroke-width="3.5" stroke-linecap="round" marker-start="url(#arrowGreen)" marker-end="url(#arrowGreen)" />
+          <rect x="462" y="213" width="116" height="22" rx="11" fill="#ffffff" stroke="#2fbf71" stroke-width="1.8" />
+          <text x="520" y="228" text-anchor="middle" font-size="12" font-weight="700" fill="#1f1a3a">④ 存檔／讀取</text>
+        </g>
+
+        <!-- 左卡片：畫面與音效組 -->
+        <g id="node-ui" class="arch-node" data-target="1" tabindex="0" role="button" aria-label="查看畫面與音效組說明">
+          <rect x="22" y="22" width="232" height="190" rx="16" fill="#1f1a3a" opacity="0.18" />
+          <rect x="18" y="18" width="232" height="190" rx="16" fill="#ffffff" stroke="#1f1a3a" stroke-width="3" />
+          <g clip-path="url(#clipLeft)">
+            <rect x="18" y="18" width="232" height="44" fill="#ffc83d" />
+            <line x1="18" y1="62" x2="250" y2="62" stroke="#1f1a3a" stroke-width="2.5" />
+          </g>
+          <text x="34" y="46" font-size="16" font-weight="800" fill="#1f1a3a">畫面與音效組</text>
+          <text x="236" y="45" text-anchor="end" font-size="12" font-weight="700" fill="#1f1a3a" opacity="0.78">src/ui/</text>
+          <g transform="translate(88, 72)">
+            <g transform="rotate(-14 14 26)">
+              <rect x="2" y="4" width="26" height="36" rx="5" fill="#ff4d5e" stroke="#1f1a3a" stroke-width="2" />
+              <circle cx="15" cy="22" r="7" fill="#fff" stroke="#1f1a3a" stroke-width="1.5" />
+            </g>
+            <g transform="rotate(-2 26 24)">
+              <rect x="14" y="2" width="26" height="36" rx="5" fill="#2fbf71" stroke="#1f1a3a" stroke-width="2" />
+              <circle cx="27" cy="20" r="7" fill="#fff" stroke="#1f1a3a" stroke-width="1.5" />
+            </g>
+            <g transform="rotate(12 40 24)">
+              <rect x="28" y="4" width="26" height="36" rx="5" fill="#2f80ed" stroke="#1f1a3a" stroke-width="2" />
+              <circle cx="41" cy="22" r="7" fill="#fff" stroke="#1f1a3a" stroke-width="1.5" />
+              <text x="41" y="26" text-anchor="middle" font-size="12" font-weight="800" fill="#2f80ed">5</text>
+            </g>
+            <path d="M68 30 L68 12 L80 9 L80 26" fill="none" stroke="#1f1a3a" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+            <circle cx="64.5" cy="30" r="4" fill="#ffc83d" stroke="#1f1a3a" stroke-width="1.8" />
+            <circle cx="76.5" cy="26" r="4" fill="#ff4d5e" stroke="#1f1a3a" stroke-width="1.8" />
+            <path d="M-8 12 L-5 15 L-2 12 L-5 9 Z" fill="#ffc83d" stroke="#1f1a3a" stroke-width="1.2" />
+          </g>
+          <text x="34" y="138" font-size="13" font-weight="600" fill="#1f1a3a">• 畫出牌桌、卡牌與頭像</text>
+          <text x="34" y="162" font-size="13" font-weight="600" fill="#1f1a3a">• 播放飛牌、彩帶與音效</text>
+          <text x="34" y="186" font-size="13" font-weight="600" fill="#1f1a3a">• 收到點擊，通知大管家</text>
+        </g>
+
+        <!-- 中卡片：流程大管家 -->
+        <g id="node-app" class="arch-node" data-target="5" tabindex="0" role="button" aria-label="查看流程大管家說明">
+          <rect x="338" y="22" width="232" height="190" rx="16" fill="#1f1a3a" opacity="0.18" />
+          <rect x="334" y="18" width="232" height="190" rx="16" fill="#ffffff" stroke="#1f1a3a" stroke-width="3" />
+          <g clip-path="url(#clipMid)">
+            <rect x="334" y="18" width="232" height="44" fill="#2f80ed" />
+            <line x1="334" y1="62" x2="566" y2="62" stroke="#1f1a3a" stroke-width="2.5" />
+          </g>
+          <text x="350" y="46" font-size="16" font-weight="800" fill="#ffffff">流程大管家</text>
+          <text x="552" y="45" text-anchor="end" font-size="12" font-weight="700" fill="#e8f1ff">src/app/</text>
+          <g transform="translate(405, 72)">
+            <rect x="0" y="12" width="46" height="30" rx="4" fill="#4a4370" stroke="#1f1a3a" stroke-width="2" />
+            <path d="M0 12 L46 4 L48 12 L2 19 Z" fill="#fff" stroke="#1f1a3a" stroke-width="2" stroke-linejoin="round" />
+            <path d="M9 11 L14 17 M21 9 L26 15 M33 7 L38 13" stroke="#1f1a3a" stroke-width="3" />
+            <path d="M19 22 L31 28 L19 34 Z" fill="#ffc83d" stroke="#1f1a3a" stroke-width="1.6" stroke-linejoin="round" />
+            <rect x="65" y="4" width="12" height="5" rx="2" fill="#ffc83d" stroke="#1f1a3a" stroke-width="1.6" />
+            <circle cx="71" cy="25" r="16" fill="#fff" stroke="#1f1a3a" stroke-width="2.2" />
+            <circle cx="71" cy="25" r="11" fill="#cfe3ff" />
+            <path d="M71 25 L71 16 M71 25 L78 27" stroke="#1f1a3a" stroke-width="2.4" stroke-linecap="round" />
+          </g>
+          <text x="350" y="138" font-size="13" font-weight="600" fill="#1f1a3a">• 安排輪到你或電腦行動</text>
+          <text x="350" y="162" font-size="13" font-weight="600" fill="#1f1a3a">• 當導演排隊播放動畫</text>
+          <text x="350" y="186" font-size="13" font-weight="600" fill="#1f1a3a">• 隨時幫你自動存檔</text>
+        </g>
+
+        <!-- 右卡片：規則裁判室 -->
+        <g id="node-game" class="arch-node" data-target="2" tabindex="0" role="button" aria-label="查看規則裁判室說明">
+          <rect x="654" y="22" width="232" height="190" rx="16" fill="#1f1a3a" opacity="0.18" />
+          <rect x="650" y="18" width="232" height="190" rx="16" fill="#ffffff" stroke="#1f1a3a" stroke-width="3" />
+          <g clip-path="url(#clipRight)">
+            <rect x="650" y="18" width="232" height="44" fill="#ff4d5e" />
+            <line x1="650" y1="62" x2="882" y2="62" stroke="#1f1a3a" stroke-width="2.5" />
+          </g>
+          <text x="666" y="46" font-size="16" font-weight="800" fill="#ffffff">規則裁判室</text>
+          <text x="868" y="45" text-anchor="end" font-size="12" font-weight="700" fill="#ffe8ea">src/game/</text>
+          <g transform="translate(722, 71)">
+            <line x1="20" y1="8" x2="20" y2="2" stroke="#1f1a3a" stroke-width="2" />
+            <circle cx="20" cy="2" r="2.6" fill="#ff4d5e" stroke="#1f1a3a" stroke-width="1.5" />
+            <rect x="2" y="10" width="36" height="29" rx="7" fill="#c8c3e0" stroke="#1f1a3a" stroke-width="2" />
+            <rect x="7" y="16" width="26" height="16" rx="4" fill="#1f1a3a" />
+            <rect x="12" y="21" width="5" height="5" rx="1" fill="#6ff0ff" />
+            <rect x="23" y="21" width="5" height="5" rx="1" fill="#6ff0ff" />
+            <rect x="15" y="28" width="10" height="2" rx="1" fill="#6ff0ff" />
+            <path d="M56 12 H82 V22 Q82 32 69 32 Q56 32 56 22 Z" fill="#ffc83d" stroke="#1f1a3a" stroke-width="2" />
+            <path d="M56 15 H51 Q51 24 57 24 M82 15 H87 Q87 24 81 24" fill="none" stroke="#1f1a3a" stroke-width="2" />
+            <rect x="66" y="32" width="6" height="6" fill="#ffc83d" stroke="#1f1a3a" stroke-width="1.8" />
+            <rect x="59" y="37" width="20" height="5" rx="2" fill="#2f80ed" stroke="#1f1a3a" stroke-width="1.8" />
+          </g>
+          <text x="666" y="138" font-size="13" font-weight="600" fill="#1f1a3a">• 裁判檢查能不能出牌</text>
+          <text x="666" y="162" font-size="13" font-weight="600" fill="#1f1a3a">• 電腦思考（不偷看牌）</text>
+          <text x="666" y="186" font-size="13" font-weight="600" fill="#1f1a3a">• 計算分數、連勝與成就</text>
+        </g>
+
+        <!-- 下方橫卡片：瀏覽器小抽屜 -->
+        <g id="node-store" class="arch-node" data-target="4" tabindex="0" role="button" aria-label="查看瀏覽器小抽屜說明">
+          <rect x="224" y="246" width="460" height="58" rx="16" fill="#1f1a3a" opacity="0.16" />
+          <rect x="220" y="242" width="460" height="58" rx="16" fill="#ffffff" stroke="#1f1a3a" stroke-width="3" />
+          <g clip-path="url(#clipStore)">
+            <rect x="220" y="242" width="16" height="58" fill="#2fbf71" />
+            <line x1="236" y1="242" x2="236" y2="300" stroke="#1f1a3a" stroke-width="2.5" />
+          </g>
+          <g transform="translate(248, 253)">
+            <rect x="0" y="0" width="38" height="36" rx="6" fill="#7edda9" stroke="#1f1a3a" stroke-width="2" />
+            <line x1="0" y1="18" x2="38" y2="18" stroke="#1f1a3a" stroke-width="2" />
+            <rect x="13" y="7" width="12" height="4" rx="2" fill="#fff" stroke="#1f1a3a" stroke-width="1.5" />
+            <rect x="13" y="25" width="12" height="4" rx="2" fill="#fff" stroke="#1f1a3a" stroke-width="1.5" />
+          </g>
+          <text x="298" y="266" font-size="15" font-weight="800" fill="#1f1a3a">瀏覽器小抽屜</text>
+          <text x="412" y="265" font-size="12" font-weight="700" fill="#4a4370">localStorage</text>
+          <text x="298" y="288" font-size="12.5" font-weight="600" fill="#4a4370">記住牌局存檔、設定、連勝與外觀（免帳號、免伺服器！）</text>
+        </g>
+      </svg>
+    </div>
+
+    <p id="caption" class="caption" aria-live="polite"></p>
+
+    <div class="more">
+      <section>
+        <h2>👥 為什麼要分成三隊？</h2>
+        <p>就像餐廳有外場、店長和廚房，每個人專心做好一件事，大家合作起來就不會亂。</p>
+        <p>想換牌桌的顏色，找畫面與音效組就好，不用動到裁判的規則。哪裡出錯了，也比較快知道該找誰修！</p>
+      </section>
+      <section>
+        <h2>📖 小字典</h2>
+        <dl>
+          <dt>localStorage</dt>
+          <dd>瀏覽器幫網站保管資料的地方，就是圖裡的小抽屜。換一台裝置或清除瀏覽器資料，紀錄就不會跟著你。</dd>
+          <dt>伺服器</dt>
+          <dd>透過網路幫大家傳送或保存資料的電腦。四色派對的牌局都在你自己的瀏覽器裡進行，紀錄不會傳出去。</dd>
+          <dt>src/</dt>
+          <dd>放程式碼的資料夾，是英文 source（來源）的縮寫。</dd>
+        </dl>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    const INFO = {
+      all: {
+        nodes: ['node-ui', 'node-app', 'node-game', 'node-store'],
+        edges: ['edge-1', 'edge-2', 'edge-3', 'edge-5', 'edge-save'],
+        flows: [],
+        text: '✨ 小秘密：規則裁判室完全不碰畫面，所以不用打開遊戲，也能自動檢查規則對不對！這個遊戲總共有一百多個自動測試。',
+      },
+      '1': {
+        nodes: ['node-ui', 'node-app'],
+        edges: ['edge-1'],
+        flows: ['path-1'],
+        text: '① 點牌：桌上是「紅 2」，你點了手上的「紅 5」。畫面與音效組立刻把這件事告訴流程大管家！',
+      },
+      '2': {
+        nodes: ['node-app', 'node-game'],
+        edges: ['edge-2'],
+        flows: ['path-2'],
+        text: '② 問裁判：大管家問規則裁判室：「現在可以出紅 5 嗎？」裁判一看，桌上是紅 2，顏色一樣，可以出！',
+      },
+      '3': {
+        nodes: ['node-game', 'node-app'],
+        edges: ['edge-3'],
+        flows: ['path-3'],
+        text: '③ 回結果：裁判把紅 5 從你的手牌移到棄牌堆，算好下一位換誰，再把結果交給大管家。',
+      },
+      '4': {
+        nodes: ['node-app', 'node-store'],
+        edges: ['edge-save'],
+        flows: ['path-save'],
+        text: '④ 存檔：大管家先把牌局、分數和連勝收進瀏覽器小抽屜，才開始演動畫。所以動畫播到一半關掉也不怕，重開還能接著玩！',
+      },
+      '5': {
+        nodes: ['node-app', 'node-ui'],
+        edges: ['edge-5'],
+        flows: ['path-5'],
+        text: '⑤ 演動畫：大管家像電影導演一樣指揮畫面組，讓紅 5 飛進棄牌堆。牌一落地，星星粒子和拍牌聲就一起出現！',
+      },
+      bot: {
+        nodes: ['node-app', 'node-game'],
+        edges: ['edge-2', 'edge-3'],
+        flows: ['path-2', 'path-3'],
+        text: '🤖 換電腦：動畫演完，大管家請電腦想一想。電腦只看自己的牌和桌上公開的資訊，幫每張能出的牌打分數，再挑一張。簡單的電腦比較常亂選，困難的電腦幾乎都選最高分。接著一樣存檔、演動畫！',
+      },
+      wrong: {
+        nodes: ['node-ui', 'node-app', 'node-game'],
+        edges: ['edge-1', 'edge-2', 'edge-3', 'edge-5'],
+        flows: ['path-1', 'path-2', 'path-3', 'path-5'],
+        text: '❌ 點錯牌：桌上是紅 5，你卻點了藍 8。顏色和數字都不一樣，裁判就說「不行！」牌會留在你手上，畫面組不演飛牌，改成告訴你原因。程式就是這樣用「如果……就……」做決定的！',
+      },
+    };
+
+    const buttons = [...document.querySelectorAll('.step-btn')];
+    const playBtn = document.getElementById('playBtn');
+    const nextBtn = document.getElementById('nextBtn');
+    const wrap = document.getElementById('diagramWrap');
+    const exportBtn = document.getElementById('exportBtn');
+    const caption = document.getElementById('caption');
+    const allNodes = ['node-ui', 'node-app', 'node-game', 'node-store'];
+    const allEdges = ['edge-1', 'edge-2', 'edge-3', 'edge-5', 'edge-save'];
+    const allPaths = ['path-1', 'path-2', 'path-3', 'path-5', 'path-save'];
+    const ORDER = ['all', '1', '2', '3', '4', '5', 'bot', 'wrong'];
+    /** 每一步停留的時間，要讓小學生讀得完說明。 */
+    const STEP_MS = 6500;
+    let currentMode = 'all';
+    let timer = null;
+
+    function setMode(mode) {
+      currentMode = mode;
+      const cfg = INFO[mode] || INFO.all;
+      caption.textContent = cfg.text;
+      for (const btn of buttons) {
+        btn.setAttribute('aria-pressed', String(btn.dataset.mode === mode));
+      }
+      for (const id of allNodes) {
+        document.getElementById(id).classList.toggle('dimmed', !cfg.nodes.includes(id));
+      }
+      for (const id of allEdges) {
+        document.getElementById(id).classList.toggle('dimmed', !cfg.edges.includes(id));
+      }
+      for (const id of allPaths) {
+        document.getElementById(id).classList.toggle('flow-active', cfg.flows.includes(id));
+      }
+      showActive(cfg);
+    }
+
+    /** 螢幕太窄、圖要左右滑時，把這一步的箭頭捲到中間。 */
+    function showActive(cfg) {
+      if (wrap.scrollWidth <= wrap.clientWidth) return;
+      let left = 0;
+      if (cfg.flows.length) {
+        const boxes = cfg.flows.map((id) => document.getElementById(id).getBoundingClientRect());
+        const middle = (Math.min(...boxes.map((b) => b.left)) + Math.max(...boxes.map((b) => b.right))) / 2;
+        const frame = wrap.getBoundingClientRect();
+        left = wrap.scrollLeft + middle - frame.left - frame.width / 2;
+      }
+      const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      wrap.scrollTo({ left, behavior: calm ? 'auto' : 'smooth' });
+    }
+
+    function stopAuto() {
+      if (timer !== null) {
+        clearInterval(timer);
+        timer = null;
+        playBtn.textContent = '▶ 演一遍';
+      }
+    }
+
+    for (const btn of buttons) {
+      btn.addEventListener('click', () => {
+        stopAuto();
+        setMode(btn.dataset.mode);
+      });
+    }
+
+    nextBtn.addEventListener('click', () => {
+      stopAuto();
+      setMode(ORDER[(ORDER.indexOf(currentMode) + 1) % ORDER.length]);
+    });
+
+    for (const node of document.querySelectorAll('.arch-node')) {
+      const pick = () => {
+        stopAuto();
+        const target = node.dataset.target;
+        setMode(currentMode === target ? 'all' : target);
+      };
+      node.addEventListener('click', pick);
+      node.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter' || ev.key === ' ') {
+          ev.preventDefault();
+          pick();
+        }
+      });
+    }
+
+    playBtn.addEventListener('click', () => {
+      if (timer !== null) {
+        stopAuto();
+        return;
+      }
+      const seq = ['1', '2', '3', '4', '5', 'all'];
+      let i = 0;
+      playBtn.textContent = '⏸ 停止';
+      setMode(seq[i++]);
+      timer = setInterval(() => {
+        setMode(seq[i++]);
+        if (i >= seq.length) stopAuto();
+      }, STEP_MS);
+    });
+
+    exportBtn.addEventListener('click', () => {
+      const clone = document.getElementById('archSvg').cloneNode(true);
+      clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+      clone.setAttribute('font-family', '"PingFang TC", "Microsoft JhengHei", system-ui, sans-serif');
+      clone.setAttribute('width', '900');
+      clone.setAttribute('height', '310');
+      clone.querySelectorAll('.dimmed').forEach((el) => el.classList.remove('dimmed'));
+      clone.querySelectorAll('.flow-active').forEach((el) => el.classList.remove('flow-active'));
+
+      const rawSvg = new XMLSerializer().serializeToString(clone);
+      const scale = 2;
+      const pad = 28;
+      const w = 900 + pad * 2;
+      const h = 428;
+      const canvas = document.createElement('canvas');
+      canvas.width = w * scale;
+      canvas.height = h * scale;
+      const ctx = canvas.getContext('2d');
+      ctx.scale(scale, scale);
+
+      ctx.fillStyle = '#f3f0ff';
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#1f1a3a';
+      ctx.font = '800 22px "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('四色派對 Hue Party 系統架構圖', w / 2, 42);
+      ctx.fillStyle = '#4a4370';
+      ctx.font = '600 13px "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif';
+      ctx.fillText('三個小隊一起分工合作，打開瀏覽器就能玩！', w / 2, 64);
+      ctx.fillStyle = '#1f1a3a';
+      ctx.font = '700 13px "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif';
+      ctx.fillText('✨ 小秘密：規則裁判室完全不碰畫面，所以不用打開遊戲，也能自動檢查規則對不對！', w / 2, 408);
+
+      const blob = new Blob([rawSvg], { type: 'image/svg+xml;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const img = new Image();
+      img.onload = () => {
+        ctx.drawImage(img, pad, 76, 900, 310);
+        URL.revokeObjectURL(url);
+        canvas.toBlob((png) => {
+          if (!png) return;
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(png);
+          a.download = 'hue-party-architecture.png';
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+        }, 'image/png');
+      };
+      img.src = url;
+    });
+
+    setMode('all');
+  </script>
+</body>
+</html>
