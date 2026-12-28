@@ -528,7 +528,37 @@ async function guide(name, viewport, touch) {
   assert.equal(await doc.locator('#quizEnd').isVisible(), false);
   for (const label of ['畫面與音效組', '算出過了', '比較會挑牌']) await pick(label);
   assert.match(await doc.locator('#quizScore').textContent(), /全部一次答對/);
-  assert.deepEqual(errors, [], `${name} 圖解`);
+
+  // 遊戲實驗室：從圖解頁進入，答完一輪
+  await doc.getByRole('link', { name: '遊戲實驗室' }).click();
+  await doc.waitForURL('**/lab.html');
+  const lab = doc.locator('#refereeStage');
+  let correct = 0;
+  for (let i = 1; i <= 10; i++) {
+    assert.match(await lab.locator('h3').textContent(), new RegExp(`第 ${i} / 10 題`));
+    const yes = lab.getByRole('button', { name: '可以出' });
+    const { bottom, high } = await yes.evaluate((el) => ({
+      bottom: el.getBoundingClientRect().bottom + scrollY,
+      high: innerHeight,
+    }));
+    assert.ok(bottom <= high, `第 ${i} 題不用捲動就能作答`);
+    if (i === 8) await doc.screenshot({ path: `artifacts/${name}-lab-ask.png` });
+    await yes.click();
+    correct += await lab.locator('.verdict.right').count();
+    assert.ok(
+      await doc.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+      '實驗室不會橫向捲動',
+    );
+    const next = lab.getByRole('button', { name: i < 10 ? '下一題' : '看成績' });
+    assert.ok(await next.evaluate((el) => el === document.activeElement), '鍵盤可以直接按下一題');
+    if (i === 8) await doc.screenshot({ path: `artifacts/${name}-lab-reply.png` });
+    await next.click();
+  }
+  assert.equal(correct, 5, '全部選「可以出」剛好對一半');
+  assert.match(await lab.locator('h3').textContent(), /答對 5 \/ 10/);
+  await lab.getByRole('button', { name: '再玩一輪' }).click();
+  assert.match(await lab.locator('h3').textContent(), /第 1 \/ 10 題/);
+  assert.deepEqual(errors, [], `${name} 圖解與實驗室`);
   await context.close();
 }
 

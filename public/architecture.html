@@ -204,6 +204,23 @@
     .quiz-end[hidden] {
       display: none;
     }
+    .lab-link {
+      display: block;
+      margin-top: 16px;
+      padding: 12px 16px;
+      border: 2.5px solid #1f1a3a;
+      border-radius: 14px;
+      background: #cfe3ff;
+      color: inherit;
+      font-weight: 700;
+      text-align: center;
+      text-decoration: none;
+      box-shadow: 0 3px 0 #1f1a3a;
+    }
+    .lab-link:focus-visible {
+      outline: 3px solid #2f80ed;
+      outline-offset: 2px;
+    }
     .more {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
@@ -473,6 +490,8 @@
         <button type="button" id="quizRetry">再玩一次</button>
       </div>
     </section>
+
+    <a class="lab-link" href="./lab.html">🧪 去遊戲實驗室，當一次裁判 →</a>
   </main>
 
   <script>

@@ -1,0 +1,200 @@
+/* 遊戲實驗室：外觀和 public/architecture.html 一致 */
+@font-face {
+  font-family: "Fredoka";
+  src: url("./assets/fredoka.woff2") format("woff2");
+  font-weight: 300 700;
+  font-display: swap;
+}
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  min-height: 100dvh;
+  padding: 20px 14px;
+  background: #f3f0ff radial-gradient(circle, #ded7ff 2.2px, transparent 2.6px) 0 0 / 28px 28px;
+  color: #1f1a3a;
+  font-family: "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", system-ui, sans-serif;
+  line-height: 1.6;
+}
+.sheet {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 18px 20px;
+  border: 3px solid #1f1a3a;
+  border-radius: 22px;
+  background: #fff;
+  box-shadow: 0 7px 0 #1f1a3a;
+}
+header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 12px;
+}
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+h1 {
+  font-size: 1.5rem;
+}
+h2 {
+  margin-top: 10px;
+  font-size: 1.15rem;
+}
+h3 {
+  font-size: 1.05rem;
+}
+h3:focus {
+  outline: none;
+}
+a {
+  color: #2459b8;
+  font-weight: 700;
+}
+header a {
+  display: inline-block;
+  padding: 8px 0;
+}
+#refereeStage {
+  margin-top: 12px;
+  padding: 14px;
+  border: 2.5px solid #1f1a3a;
+  border-radius: 16px;
+  background: #f3f0ff;
+}
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 12px;
+}
+.level {
+  color: #4a4370;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+.cards {
+  display: flex;
+  justify-content: center;
+  gap: clamp(24px, 12vw, 72px);
+  margin: 10px 0;
+}
+figure {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  margin: 0;
+}
+figcaption {
+  margin-bottom: 4px;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+figure small {
+  padding: 0 10px;
+  border-radius: 999px;
+  background: #1f1a3a;
+  color: #fff;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+.card {
+  width: 92px;
+  aspect-ratio: 112 / 168;
+}
+.card svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  font-family: "Fredoka", system-ui, sans-serif;
+  font-weight: 700;
+}
+.card .mark {
+  display: none;
+}
+.color-blind .card .mark {
+  display: inline;
+}
+.attack {
+  margin-bottom: 10px;
+  color: #b3162a;
+  font-weight: 700;
+  text-align: center;
+}
+.choices {
+  display: flex;
+  gap: 12px;
+}
+.choices .btn {
+  flex: 1;
+}
+.btn {
+  min-height: 48px;
+  padding: 8px 18px;
+  border: 2.5px solid #1f1a3a;
+  border-radius: 999px;
+  box-shadow: 0 3px 0 #1f1a3a;
+  color: #1f1a3a;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.btn:active {
+  transform: translateY(3px);
+  box-shadow: none;
+}
+.btn:focus-visible,
+a:focus-visible {
+  outline: 3px solid #2f80ed;
+  outline-offset: 2px;
+}
+.btn.green {
+  background: #5dd694;
+}
+.btn.red {
+  background: #ffa3ac;
+}
+.btn.yellow {
+  background: #ffc83d;
+}
+.reply {
+  text-align: right;
+}
+.verdict {
+  margin-bottom: 10px;
+  padding: 10px 14px;
+  border: 2.5px solid #1f1a3a;
+  border-radius: 14px;
+  text-align: left;
+}
+.verdict.right {
+  background: #e3f8ec;
+}
+.verdict.wrong {
+  background: #ffe8ea;
+}
+.verdict .how {
+  margin-top: 6px;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+.verdict ol {
+  margin: 0;
+  padding-left: 1.4em;
+  font-size: 0.95rem;
+}
+.finish {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 16px 0;
+  text-align: center;
+}

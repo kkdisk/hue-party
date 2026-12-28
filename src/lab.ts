@@ -1,0 +1,114 @@
+/** 遊戲實驗室（lab.html）：用遊戲真正的規則程式做的互動教材。和遊戲分開打包，文字用系統字型。 */
+import './lab.css';
+import { loadSettings, openStore } from './app/storage';
+import { type Card, COLOR_NAME, cardName, isWild } from './game/cards';
+import { type Level, makeRound, type Question } from './game/referee';
+import { Rng } from './game/rng';
+import { cardEl } from './ui/card';
+import { button, h } from './ui/dom';
+
+const LEVELS: Record<Level, string> = {
+  1: '第 1 關：顏色和數字',
+  2: '第 2 關：功能牌和萬用牌',
+  3: '第 3 關：被攻擊了！（可以疊加 +2、+4）',
+};
+const rng = new Rng();
+const stage = document.querySelector<HTMLElement>('#refereeStage')!;
+document.body.classList.toggle('color-blind', loadSettings(openStore()).colorBlind);
+
+const labelled = (title: string, card: Card, note: string | null = null) =>
+  h(
+    'figure',
+    {},
+    h('figcaption', {}, title),
+    cardEl(card),
+    h('b', {}, cardName(card)),
+    note && h('small', {}, note),
+  );
+
+function startRound(focus: boolean): void {
+  const round = makeRound(rng);
+  let score = 0;
+
+  const show = (index: number, moveFocus: boolean): void => {
+    const q = round[index];
+    const heading = h('h3', { tabindex: '-1' }, `第 ${index + 1} / ${round.length} 題`);
+    const reply = h('div', { class: 'reply', 'aria-live': 'polite' });
+    const choices = h(
+      'div',
+      { class: 'choices' },
+      button('⭕ 可以出', 'green', () => judge(true)),
+      button('❌ 不行', 'red', () => judge(false)),
+    );
+    const judge = (guess: boolean): void => {
+      const right = guess === q.answer;
+      if (right) score += 1;
+      choices.remove();
+      const last = index === round.length - 1;
+      const next = button(last ? '看成績' : '下一題 →', 'yellow', () =>
+        last ? finish() : show(index + 1, true),
+      );
+      reply.append(verdict(q, right), next);
+      next.focus({ preventScroll: true });
+      reply.scrollIntoView({ block: 'nearest' });
+    };
+    stage.replaceChildren(
+      h('div', { class: 'head' }, heading, h('span', { class: 'level' }, LEVELS[q.level])),
+      h(
+        'div',
+        { class: 'cards' },
+        labelled('桌上的牌', q.top, isWild(q.top) ? `指定${COLOR_NAME[q.color]}色` : null),
+        labelled('你的牌', q.card),
+      ),
+      q.pending > 0 ? h('p', { class: 'attack' }, `💥 你被攻擊了！不反擊就要抽 ${q.pending} 張`) : '',
+      choices,
+      reply,
+    );
+    if (moveFocus) heading.focus({ preventScroll: true });
+  };
+
+  const finish = (): void => {
+    const heading = h('h3', { tabindex: '-1' }, `你答對 ${score} / ${round.length} 題`);
+    const praise =
+      score === round.length
+        ? '🏆 完美！規則裁判室歡迎你加入！'
+        : score >= 7
+          ? '🎉 很厲害，已經是合格的裁判了！'
+          : '🌱 再練習一次，看看裁判檢查的順序，會越來越準喔！';
+    stage.replaceChildren(
+      h(
+        'div',
+        { class: 'finish' },
+        heading,
+        h('p', {}, praise),
+        button('再玩一輪', 'yellow', () => startRound(true)),
+      ),
+    );
+    heading.focus({ preventScroll: true });
+  };
+
+  show(0, focus);
+}
+
+/** 公布答案，並列出裁判一步一步檢查了什麼。 */
+function verdict(q: Question, right: boolean): HTMLElement {
+  return h(
+    'div',
+    { class: `verdict ${right ? 'right' : 'wrong'}` },
+    h(
+      'p',
+      {},
+      h('b', {}, `${right ? '✅ 判得好！' : '🤔 判錯了。'}答案是「${q.answer ? '可以出' : '不行'}」`),
+    ),
+    h('p', {}, q.reason),
+    h('p', { class: 'how' }, '裁判是這樣檢查的：'),
+    h(
+      'ol',
+      {},
+      ...q.checks.map((c) => h('li', {}, `${c.ask} ${c.pass ? '✓ 是 → 可以出' : '✗ 不是'}`)),
+      !q.answer && h('li', {}, '都不是 → 不行'),
+    ),
+  );
+}
+
+startRound(false);
